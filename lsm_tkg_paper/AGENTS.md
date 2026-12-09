@@ -21,7 +21,9 @@
 
 | Path | Purpose |
 | :--- | :--- |
-| `manuscript/论文初稿-LSM-TKG-中文版.md` | **Primary Source of Truth** for the full Chinese manuscript (Sections 1–7, Tables 1–8, Figures 1–6). |
+| `manuscript/核心Idea一页纸解读-LSM-TKG.md` | **5-Minute Co-Author & AI Onboarding Brief** (plain-language intuition, 2 core scientific insights, 5 headline results, editing red lines). |
+| `manuscript/论文2.0-LSM-TKG-顶会重构版-中文.md` | **Primary Source of Truth (Paper 2.0)** — ACL 2025 / ICLR high-score restructured full Chinese manuscript (5 benchmarks, 4 paradigms, Tables 1–8, Figures 1–6). |
+| `manuscript/论文初稿-LSM-TKG-中文版.md` | Draft 1.0 (preserved for diffing/reference). |
 | `manuscript/CCF-A论文主架构定稿-LSM-TKG流式时序图谱分层工作记忆压缩.md` | High-level narrative & structural blueprint. |
 | `manuscript/acl-core-references.bib` | Verified BibTeX entries (do NOT invent citations!). |
 | `figures/fig1_architecture.{pdf,png,svg}` | Fig 1: Architecture & problem contrast. |
