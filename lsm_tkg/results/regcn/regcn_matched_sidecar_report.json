@@ -1,0 +1,84 @@
+{
+  "frozen_lambda": 0.4,
+  "matched_comparisons": {
+    "31003_edges_20pct_raw": {
+      "lsm_online": {
+        "mrr": 0.4332,
+        "hits@1": 0.3325,
+        "hits@3": 0.4854,
+        "hits@10": 0.6239,
+        "end_dir_edges": 31003,
+        "start_dir_edges": 31003
+      },
+      "sw_matched_unique": {
+        "mrr": 0.4327,
+        "hits@1": 0.3319,
+        "hits@3": 0.4849,
+        "hits@10": 0.623,
+        "end_dir_edges": 31002,
+        "start_dir_edges": 31002
+      },
+      "paired_lsm_minus_sw": {
+        "mrr_diff": 0.0005,
+        "mrr_ci_lo": -0.0002,
+        "mrr_ci_hi": 0.0012,
+        "h1_diff": 0.0006,
+        "h1_ci_lo": -0.0004,
+        "h1_ci_hi": 0.0016
+      }
+    },
+    "21052_edges_sw20_unique": {
+      "lsm_online": {
+        "mrr": 0.4321,
+        "hits@1": 0.3317,
+        "hits@3": 0.4842,
+        "hits@10": 0.6216,
+        "end_dir_edges": 21052,
+        "start_dir_edges": 21052
+      },
+      "sw_matched_unique": {
+        "mrr": 0.4306,
+        "hits@1": 0.3298,
+        "hits@3": 0.4832,
+        "hits@10": 0.6204,
+        "end_dir_edges": 21052,
+        "start_dir_edges": 21052
+      },
+      "paired_lsm_minus_sw": {
+        "mrr_diff": 0.0016,
+        "mrr_ci_lo": 0.0006,
+        "mrr_ci_hi": 0.0026,
+        "h1_diff": 0.0019,
+        "h1_ci_lo": 0.0003,
+        "h1_ci_hi": 0.0036
+      }
+    },
+    "7750_edges_5pct_raw": {
+      "lsm_online": {
+        "mrr": 0.4299,
+        "hits@1": 0.3318,
+        "hits@3": 0.4794,
+        "hits@10": 0.6162,
+        "end_dir_edges": 7750,
+        "start_dir_edges": 7750
+      },
+      "sw_matched_unique": {
+        "mrr": 0.4261,
+        "hits@1": 0.3266,
+        "hits@3": 0.4787,
+        "hits@10": 0.6133,
+        "end_dir_edges": 7750,
+        "start_dir_edges": 7750
+      },
+      "paired_lsm_minus_sw": {
+        "mrr_diff": 0.0037,
+        "mrr_ci_lo": 0.0023,
+        "mrr_ci_hi": 0.0052,
+        "h1_diff": 0.0051,
+        "h1_ci_lo": 0.0029,
+        "h1_ci_hi": 0.0074
+      }
+    }
+  },
+  "wall_sec": 37.0
+}

@@ -1,0 +1,215 @@
+{
+  "probe": "Idea 2 - Streaming TKG Working-Memory Compaction (ICEWS14 full test, 13,222 facts)",
+  "full_raw_100pct": {
+    "retained_edges_start": 77508,
+    "retention_pct": 100.0,
+    "count": 13222,
+    "mrr": 0.4264,
+    "hits@1": 0.3285,
+    "hits@3": 0.4778,
+    "hits@10": 0.6129,
+    "hits@20": 0.6757,
+    "p95_us": 346.4
+  },
+  "lsm_lossless_natural": {
+    "raw_edges": 77508,
+    "natural_compacted_sr_edges": 43929,
+    "active_sr_edges_start": 43929,
+    "effective_size_pct_of_raw": 56.7,
+    "count": 13222,
+    "mrr": 0.4264,
+    "hits@1": 0.3285,
+    "hits@3": 0.4778,
+    "hits@10": 0.6129,
+    "hits@20": 0.6757,
+    "p95_us": 115.5
+  },
+  "by_budget": {
+    "5%": {
+      "random_drop": {
+        "retained_edges_start": 3875,
+        "retention_pct": 5.0,
+        "count": 13222,
+        "mrr": 0.3818,
+        "hits@1": 0.2958,
+        "hits@3": 0.4275,
+        "hits@10": 0.5432,
+        "hits@20": 0.5954,
+        "p95_us": 61.1
+      },
+      "sliding_window": {
+        "retained_edges_start": 3875,
+        "retention_pct": 5.0,
+        "count": 13222,
+        "mrr": 0.3919,
+        "hits@1": 0.3074,
+        "hits@3": 0.4379,
+        "hits@10": 0.5488,
+        "hits@20": 0.6004,
+        "p95_us": 59.4
+      },
+      "lsm_compaction": {
+        "raw_edges": 77508,
+        "natural_compacted_sr_edges": 43929,
+        "active_sr_edges_start": 3875,
+        "effective_size_pct_of_raw": 5.0,
+        "count": 13222,
+        "mrr": 0.4042,
+        "hits@1": 0.3171,
+        "hits@3": 0.4513,
+        "hits@10": 0.5642,
+        "hits@20": 0.6179,
+        "p95_us": 35.4
+      }
+    },
+    "10%": {
+      "random_drop": {
+        "retained_edges_start": 7750,
+        "retention_pct": 10.0,
+        "count": 13222,
+        "mrr": 0.3917,
+        "hits@1": 0.3025,
+        "hits@3": 0.4401,
+        "hits@10": 0.5596,
+        "hits@20": 0.6144,
+        "p95_us": 87.0
+      },
+      "sliding_window": {
+        "retained_edges_start": 7750,
+        "retention_pct": 10.0,
+        "count": 13222,
+        "mrr": 0.4013,
+        "hits@1": 0.3141,
+        "hits@3": 0.4485,
+        "hits@10": 0.5626,
+        "hits@20": 0.6153,
+        "p95_us": 84.2
+      },
+      "lsm_compaction": {
+        "raw_edges": 77508,
+        "natural_compacted_sr_edges": 43929,
+        "active_sr_edges_start": 7750,
+        "effective_size_pct_of_raw": 10.0,
+        "count": 13222,
+        "mrr": 0.412,
+        "hits@1": 0.3217,
+        "hits@3": 0.4609,
+        "hits@10": 0.5804,
+        "hits@20": 0.635,
+        "p95_us": 45.1
+      }
+    },
+    "20%": {
+      "random_drop": {
+        "retained_edges_start": 15501,
+        "retention_pct": 20.0,
+        "count": 13222,
+        "mrr": 0.402,
+        "hits@1": 0.3103,
+        "hits@3": 0.4515,
+        "hits@10": 0.5768,
+        "hits@20": 0.6327,
+        "p95_us": 115.9
+      },
+      "sliding_window": {
+        "retained_edges_start": 15501,
+        "retention_pct": 20.0,
+        "count": 13222,
+        "mrr": 0.4111,
+        "hits@1": 0.3208,
+        "hits@3": 0.4608,
+        "hits@10": 0.5781,
+        "hits@20": 0.6334,
+        "p95_us": 105.4
+      },
+      "lsm_compaction": {
+        "raw_edges": 77508,
+        "natural_compacted_sr_edges": 43929,
+        "active_sr_edges_start": 15501,
+        "effective_size_pct_of_raw": 20.0,
+        "count": 13222,
+        "mrr": 0.4213,
+        "hits@1": 0.3266,
+        "hits@3": 0.4726,
+        "hits@10": 0.5992,
+        "hits@20": 0.6572,
+        "p95_us": 64.9
+      }
+    },
+    "30%": {
+      "random_drop": {
+        "retained_edges_start": 23252,
+        "retention_pct": 30.0,
+        "count": 13222,
+        "mrr": 0.4068,
+        "hits@1": 0.3127,
+        "hits@3": 0.4567,
+        "hits@10": 0.5874,
+        "hits@20": 0.6429,
+        "p95_us": 154.7
+      },
+      "sliding_window": {
+        "retained_edges_start": 23252,
+        "retention_pct": 30.0,
+        "count": 13222,
+        "mrr": 0.4162,
+        "hits@1": 0.3233,
+        "hits@3": 0.4671,
+        "hits@10": 0.5889,
+        "hits@20": 0.646,
+        "p95_us": 130.0
+      },
+      "lsm_compaction": {
+        "raw_edges": 77508,
+        "natural_compacted_sr_edges": 43929,
+        "active_sr_edges_start": 23252,
+        "effective_size_pct_of_raw": 30.0,
+        "count": 13222,
+        "mrr": 0.4247,
+        "hits@1": 0.3279,
+        "hits@3": 0.476,
+        "hits@10": 0.6086,
+        "hits@20": 0.6695,
+        "p95_us": 87.7
+      }
+    },
+    "50%": {
+      "random_drop": {
+        "retained_edges_start": 38754,
+        "retention_pct": 50.0,
+        "count": 13222,
+        "mrr": 0.415,
+        "hits@1": 0.3199,
+        "hits@3": 0.4651,
+        "hits@10": 0.5998,
+        "hits@20": 0.6569,
+        "p95_us": 215.4
+      },
+      "sliding_window": {
+        "retained_edges_start": 38754,
+        "retention_pct": 50.0,
+        "count": 13222,
+        "mrr": 0.4216,
+        "hits@1": 0.3262,
+        "hits@3": 0.4734,
+        "hits@10": 0.6013,
+        "hits@20": 0.6589,
+        "p95_us": 191.5
+      },
+      "lsm_compaction": {
+        "raw_edges": 77508,
+        "natural_compacted_sr_edges": 43929,
+        "active_sr_edges_start": 38754,
+        "effective_size_pct_of_raw": 50.0,
+        "count": 13222,
+        "mrr": 0.4263,
+        "hits@1": 0.3285,
+        "hits@3": 0.4778,
+        "hits@10": 0.6129,
+        "hits@20": 0.6755,
+        "p95_us": 107.8
+      }
+    }
+  },
+  "wall_sec": 9.12
+}

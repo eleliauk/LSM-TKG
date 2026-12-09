@@ -1,0 +1,1256 @@
+
+===== PDF PAGE 1 =====
+Findings of the Association for Computational Linguistics: ACL 2026, pages 29436–29448
+July 2-7, 2026 ©2026 Association for Computational Linguistics
+Critic Rule Induction: Improving Temporal Knowledge Graph Forecasting
+with Generator-Critic Language Models
+Yingsong Ning, Fu Zhang*, Jingwei Cheng, Jiashun Peng, Xiaoke Wang
+School of Computer Science and Engineering, Northeastern University, Shenyang 110819, China
+{2401887, 2472039, 2401911}@stu.neu.edu.cn
+{zhangfu, chengjingwei}@neu.edu.cn
+Abstract
+Temporal knowledge graph (TKG) forecasting
+aims to infer future facts from historical obser-
+vations in time-evolving graphs. Traditional
+rule-based methods often rely on statistical co-
+occurrences and extensive path enumeration,
+suffering from rule sparsity and search-space
+explosion, while recent LLM-based rule reason-
+ing can produce linguistically plausible rules
+that are weakly constrained by graph evidence
+and thus may reflect spurious correlations or vi-
+olate temporal constraints. To address these
+challenges, we proposeCritic-GuidedRule
+Induction (CRI), which treats temporal rules as
+rule hypothesesto be examined and adopts a de-
+coupledGeneration–Discriminationpipeline
+to induce rules that are both high-coverage and
+high-precision. CRI first mines seed rules and
+path evidence from the historical graph and
+uses an LLM-based generator to abstract and
+generalize them into broaderraw rule hypothe-
+ses. It then introduces aFact-Grounded Rule
+Evaluatorto perform fact-grounded discrim-
+ination of rule hypotheses from complemen-
+tary perspectives together with necessary tem-
+poral and statistical constraints. Finally, CRI
+performs symbolic reasoning over therefined
+rule setto produce forecasts with traceable rea-
+soning evidence. Experiments on three bench-
+marks show that CRI outperforms strong base-
+lines, achieving state-of-the-art performance on
+TKG forecasting.
+1 Introduction
+Temporal knowledge graphs (TKGs) rep-
+resent time-evolving facts in the form of
+(subject,relation,object,timestamp) , providing a
+structured view of how relational events change
+over time. Forecasting future facts from historical
+observations in TKGs is critical for many time-
+sensitive applications such as finance, healthcare,
+and public opinion monitoring, as well as decision
+support (Cai et al., 2023).
+* Corresponding author.
+Traditional Approach (Statistical / Symbolic)Symbolic Rule MiningInput: Temporal Knowledge Graph(TKG)
+Proposed Method (Ours: LLM-Enhanced & Discriminated)
+!!"#$ %&'()&*+,'$*)$!"#$=Generated Rules(Mixed Quality)√ ×√ ××Conf: 0.9 Conf: 0.9Valid Rulet1t2t3
+Input: Temporal Knowledge Graph(TKG)Initial RuleMining(Sampled path)LLMGenerator(Generalization & refinement)
+CandidateRules
+(High Coverage,Contains Noise)
+High Quality,High Coverage(Verified)
+Rule EvaluatorLow QualityLow Coverage
+t1t2t3
+Conf: 0.1 Conf: 0.1 Conf: 0.1Invalid/Low Quality Rule
+Figure 1: Comparison between traditional rule min-
+ing and the proposed LLM-enhanced & discriminated
+framework for TKG forecasting.
+Existing TKG forecasting methods broadly fall
+into two lines: embedding-based and rule-based
+methods.Embedding-based methodstypically treat
+a TKG as a temporally ordered sequence of graphs
+and encode historical information using graph neu-
+ral networks (GNNs) (Li et al., 2021) or recurrent
+neural networks (RNNs) (Jin et al., 2020). While
+effective on the TKG forecasting task, their reason-
+ing process is largely implicit in continuous repre-
+sentations, making it difficult to provide verifiable
+reasoning evidence. In contrast,rule-based meth-
+odsinfer future events by mining explicit temporal
+logical rules from historical facts, offering inher-
+ently interpretable reasoning paths (Liu et al., 2022;
+Li et al., 2023). However, as illustrated in Figure 1,
+traditional rule mining often relies on statistical co-
+occurrences and extensive path enumeration, and
+thus suffers from rule sparsity and search-space
+explosion. On the one hand, the mined rules of-
+29436
+
+===== PDF PAGE 2 =====
+ten cover only a limited set of queries, resulting
+in insufficient coverage across sparse relations and
+entities. On the other hand, rule quality can be
+highly variable: even rules with high confidence
+may arise from spurious correlations or violate tem-
+poral causality, ultimately yielding a rule set with
+low coverage and mixed quality.
+Recent advances in large language models
+(LLMs) introduce new opportunities for tempo-
+ral rule reasoning. Compared to the rule mining
+based on enumeration and co-occurrence, LLMs
+are better suited to abstracting relation patterns with
+general semantic regularities from limited histor-
+ical evidence, and thus have the potential to sub-
+stantially expand rule coverage. Existing meth-
+ods such as LLM-DA (Wang et al., 2024) lever-
+age LLMs to mine temporal rules from historical
+data for TKG forecasting, and further update these
+rules with the latest events. However, it assesses
+rule confidence using only a single criterion: a
+conditional-probability estimate derived from his-
+torical facts. Yet LLM-generated rules may be
+weakly constrained by graph evidence, so they can
+be linguistically plausible but reflect spurious corre-
+lations and violate temporal constraints. As a result,
+this single confidence measure may not reliably re-
+flect the quality of generated rules, undermining
+their reliability and ultimately limiting TKG fore-
+casting performance. Therefore, it remains chal-
+lenging to reliably assess rule confidence and effec-
+tively leverage such rules for TKG forecasting.
+To this end, we proposeCritic-GuidedRule
+Induction (CRI), which treats temporal rules as
+rule hypothesesto be examined and adopts a de-
+coupledGeneration–Discriminationpipeline to
+induce rules that are both high-coverage and high-
+precision. CRI first mines seed rules and path evi-
+dence from the historical graph, and then employs
+an LLM-based generator to abstract and generalize
+them into broaderraw rule hypotheses, substan-
+tially improving recall across queries. CRI further
+introduces aFact-Grounded Rule Evaluatorthat
+performs fact-grounded discrimination of the raw
+rule hypotheses from multiple complementary per-
+spectives, including temporal causality consistency,
+semantic self-consistency, and logical coherence.
+Together with necessary temporal and statistical
+constraints, the evaluator filters and calibrates the
+raw rule hypotheses, removing low-quality rules.
+Finally, CRI performs symbolic reasoning over the
+refined rule set, producing forecasts accompanied
+by traceable reasoning evidence. Our contributions
+are summarized as follows:
+• We propose CRI, a new Critic-Guided Rule
+Induction framework that models temporal
+rules as hypotheses and improves rule cover-
+age and precision via a decoupled generation–
+discrimination design.
+• We design a Fact-Grounded Rule Evaluator
+that discriminates and filters rules with multi-
+dimensional evidence (temporal constraints,
+semantics, and logical coherence), reliably
+assessing rule confidence and facilitating ef-
+fective TKG forecasting.
+• Experiments on three benchmarks show that
+CRI outperforms strong embedding/rule- and
+LLM-based baselines, achieving state-of-the-
+art (SOTA) performance on TKG forecasting.
+2 Related Work
+2.1 Traditional TKG Forecasting Methods
+TKG reasoning is typically studied under two task
+settings (Cai et al., 2023): interpolation and extrap-
+olation. TKG interpolation aims to predict missing
+entities at past timestamps, whereas TKG extrapo-
+lation (TKG forecasting) aims to predict missing
+entities at future timestamps. In this work, we fo-
+cus on TKG forecasting. The embedding-based
+methods model TKGs as a temporally ordered se-
+quence of graphs and capture temporal dynamics
+with neural architectures (Jin et al., 2020; Han et al.,
+2020; Zhu et al., 2021; Li et al., 2022).
+In parallel, rule-oriented methods aim for inter-
+pretable reasoning by mining temporal rules via
+random walks, e.g., TLogic (Liu et al., 2022) and
+TR-Rules (Li et al., 2023). Despite their strong per-
+formance, they often rely on confidence-based sta-
+tistical selection and limited temporal constraints
+for rule validation, which can yield rule sets with
+insufficient coverage and mixed quality.
+2.2 LLM-based TKG Forecasting Methods
+With the recent progress of LLMs in semantic un-
+derstanding and pattern induction, a growing body
+of work explores their use for TKG forecasting.
+One line adopts in-context learning (ICL) as the
+core inference paradigm, as exemplified by ICL
+(Lee et al., 2023) and PPT (Xu et al., 2023). An-
+other line enhances LLMs by fine-tuning on his-
+torical TKG data (Liao et al., 2024) or exploring
+higher-order histories (Xia et al., 2024).
+29437
+
+===== PDF PAGE 3 =====
+Critic-Guided Rule Induction (CRl) FrameworkPhase I: Contextual Rule SamplingPhase Ⅱ: Gen-Disc Decoupling CorePhase Ⅲ: Inference &Prediction AggregationMarkovianRandom Walks          
+Historical TKG 𝑮
+TemporalConstraintFilter: (𝑡𝑛𝑒𝑥𝑡)
+Semantic Relation Pruning
+Futuretimestamp
+Anchor𝑒𝑖	𝑎𝑡	tcur
+SampledContextualPaths P
+𝑒𝑗	𝑎𝑡	𝑡𝑛𝑒𝑥𝑡Time-AwareTransitionProbability
+Decay Rate
+Diverse, Valid Temporal Patterns
+System 1:Context-Aware Rule Generator
+LLM-based Generator
+SelectedRelationsRelations…Relations
+TKGRelations𝑹 SemanticRelevanceScoreSentence-BERTEncoder
+SemanticContext 𝑪𝒕𝒐𝒑
+System 2: Fact-Grounded Rule Evaluator
+√×
+×
+×
+√
+√
+......
+√
+√
+√
+√√
+Rule Matching & Grounding
+Candidate Scoring & Aggregation
+? ?
+TopPredictionsRankedCandidates
+e1,e2(1.00)e2,e3(0.75)e3,e5(1.00)e4,e5(0.83)e5,…
+Valid PathInstantiations
+Past timestampHistoricalTKG𝑮.𝒕𝒒
+e1 , e2,e3 , e5,…e4,e5,…e2 , e3,…...
+!
+!
+Target Head  !!Relation           !" #!"##!𝑯𝒓𝒖𝒍𝒆	~	𝑃𝐿𝐿𝑀(·|𝑃,𝐶𝑡𝑜𝑝)
+Raw RuleHypotheses𝑯𝒓𝒖𝒍𝒆
+RuleCalibration viaBeta CDF
+𝑆𝑓𝑖𝑛𝑎𝑙≥𝜏
+Statistical & Temporal
+Semantic
+Logical(𝑺𝒍𝒍𝒎)
+(𝑺𝒔𝒆𝒎)
+(𝑺𝒕𝒆𝒎𝒑,𝑺𝒄𝒐f)
+wordword
+𝐐𝐮𝐞𝐫𝐲	𝐪=(𝑒𝑠,𝑟𝑞,?,𝑡𝑞)
+𝑺𝒄𝒐𝒓𝒆(𝒆|𝒒)=@𝑆𝑓𝑖𝑛𝑎𝑙(𝑟)B𝜂(𝑝,𝑡𝑞)Recency Weight𝜼(𝑝,𝑡𝑞)
+𝑆𝑓𝑖𝑛𝑎𝑙=𝐹𝐵𝑒𝑡𝑎(𝑆𝑟𝑎𝑤)RefinedRule Set𝑯𝒓𝒖𝒍𝒆
+Figure 2: Overview of our CRI framework. It consists of three key phases: (1) Contextual Rule Sampling extracts
+high-quality historical path evidence via constrained Markovian random walks; (2) The Gen-Disc Decoupling Core
+synthesizes temporal rules through a generator-discriminator paradigm, where System 1 induces hypotheses and
+System 2 performs multi-dimensional fact-grounded evaluation; (3) Inference & Prediction Aggregation executes
+symbolic reasoning by aggregating calibrated rule scores and temporal recency to forecast future entities.
+In the static KG setting, ChatRule (Luo et al.,
+2025) demonstrates that LLMs can mine logical
+rules by grounding them with KG facts, though
+it does not address temporal constraints. More
+recently, some studies explorecombining LLMs
+with temporal patterns or rulesto further en-
+hance TKG forecasting. G2S follows a general-to-
+specific generation paradigm, aiming to instanti-
+ate abstract temporal patterns into concrete time-
+evolving fact predictions (Bai et al., 2025). AnRe
+leverages analogical reasoning by retrieving simi-
+lar historical event chains to provide query-specific
+contexts (Tang et al., 2025). LLM-DA (Wang
+et al., 2024) highlights the advantages of combin-
+ing rules with LLMs for TKG forecasting. It lever-
+ages LLMs to analyze historical data to extract
+temporal rules and evaluates rule confidence us-
+ing a conditional-probability estimate computed
+from historical facts. Despite these advances, LLM-
+generated rules can be weakly constrained by graph
+evidence; consequently, they may be linguistically
+plausible yet reflect spurious correlations or violate
+temporal constraints. In such cases, this confidence
+measure may not reliably reflect the true quality of
+generated rules, undermining their reliability. To
+address this gap, we propose CRI, which treats tem-
+poral rules as evaluable hypotheses and employs
+a fact-grounded generation–discrimination proce-
+dure to filter candidate rules, thereby improving
+rule reliability and facilitating TKG forecasting.
+3 Preliminaries
+3.1 Temporal Knowledge Graph Forecasting
+A TKG is formalized as G={(e s,r,e o,t)|
+es,eo∈E,r∈R,t∈T}, whereE,R, andT de-
+note the sets of entities, relations, and timestamps,
+respectively. Given a set of observed historical
+factsG<tq (all facts wheret<t q), TKG forecast-
+ing aims to predict missing facts at a future times-
+tamptq. Specifically, for a queryq= (e s,rq,?,t q),
+the model computes a probability score for each en-
+tity inE and outputs the most plausible object entity.
+To support bidirectional reasoning, for every fact,
+we also include its inverse relation(eo,r−1,es,t).
+3.2 Temporal Logical Rules
+A temporal Horn ruleR (Liu et al., 2022) is defined
+asBody→Head, which can be formalized as:
+r1(es,e 1,t 1)∧···∧rL(eL−1,eo,tL)→rh(es,eo,th)
+(1)
+29438
+
+===== PDF PAGE 4 =====
+wherees,e 1,...,eL−1,eo are entity variables. The
+rule length is the number of body atomsL. A valid
+temporal rule requires that all body timestamps
+strictly precede the head timestamp:
+t1≤t2≤···≤tL<t h (2)
+4 Methodology
+We proposeCritic-GuidedRuleInduction (CRI),
+a novel framework that models temporal rules as
+hypotheses and improves rule coverage and preci-
+sion via a decoupled Generation–Discrimination
+design and a Fact-Grounded Rule Evaluator. Fig-
+ure 2 illustrates the overall framework.
+4.1 Phase I: Contextual Rule Sampling
+CRI extracts path instances via a controlled Marko-
+vian random walk onG (Liu et al., 2022). Given
+an anchor entityei at timestamptcur, the transition
+to a neighbor ej via relation r at tnext relies on
+temporal validity and interval weight.
+Temporal Constraint Filter.To ensure causal
+logic relative to the target timestampth in Eq. (1),
+we define a filterχ(tnext) that enforces strict past
+occurrence:
+χ(tnext) =
+{
+1,ift next<t cur≤th
+0,otherwise (3)
+This guarantees the sampled pathes
+t1
+− →e1...
+tL
+−→
+eL follows a reverse chronological order.
+Time-Aware Transition Probability.For valid
+neighbors whereχ(tnext) = 1, we define the transi-
+tion probabilityPro(ej|ei,tcur) using exponential
+decay to favor temporally adjacent facts:
+Pro(ej,r,t next|ei,tcur) =
+exp(−λ|tcur−tnext|)∑
+(e′,r′,t′)∈N(ei)
+χ(t′)·exp(−λ|tcur−t′|)
+(4)
+whereN(ei) denotes the set of temporal neighbors,
+andλis the decay rate. The resulting paths P=
+{p1,...,pN}serve as input for Phase II.
+4.2 Phase II: Gen-Disc Decoupling Core
+This phase is central to CRI, comprising two inter-
+acting systems: a Context-Aware Rule Generator
+(System 1) and a Fact-Grounded Rule Evaluator
+(System 2).
+4.2.1 System 1: Context-Aware Rule
+Generator
+To enhance the coverage of sparse patterns, we
+design a generator featuring aSemantic Relation
+Pruningmodule to constrain the search space.
+Semantic Relation Pruning.We prune the
+search space by identifying relations semantically
+relevant to the targetrh. We employ a pre-trained
+Sentence-BERT encoder (Reimers and Gurevych,
+2019) to vectorizerh and candidatesrj∈R:
+vrh,vrj =Encoder(r h,rj)(5)
+We then compute the semantic relevance score
+δ(rh,rj)via cosine similarity:
+δ(rh,rj) = vrh·vrj
+∥vrh∥∥vrj∥ (6)
+We select the top-k relations with the highest se-
+mantic relevance scores to form the context set
+Ctop =Top-k({δ(rh,rj)|rj∈R}), allowing the
+LLM to focus on relations semantically aligned
+withrh.
+Rule Hypothesis Generation.The LLM func-
+tions as a pattern inductor using path instancesP
+(from Phase I) and contextCtop. It is instructed to
+generaterule hypothesesHrule using only relations
+fromCtop:
+Hrule∼PLLM(·|P,Ctop)(7)
+Grounding generation in statistical evidenceP and
+semantic constraintsCtop ensures structural validity
+and semantic focus (see Appendix B).
+4.2.2 System 2: Fact-Grounded Rule
+Evaluator
+The DiscriminatorD (System 2) rigorously evalu-
+ates raw hypothesesHrule. Unlike existing meth-
+ods such as LLM-DA (Wang et al., 2024), which
+rely solely on body-head co-occurrence, we ad-
+dress the critical issue where LLM-generated rules
+reflect spurious correlations or violate temporal
+causality. Thus, we evaluate each hypothesis from
+three complementary dimensions, followed by a
+non-linear calibration.
+Temporal/Statistical Grounding.Valid rules
+must be supported by historical evidence and re-
+spect causal ordering. For a candidate rule r∈
+Hrule, we retrieve matching path instancesIbody =
+{p|p⊨Body(r)} fromG<tq. First, to ensure
+29439
+
+===== PDF PAGE 5 =====
+causality, we enforce a strict temporal constraint
+Φ time(p) = (t 1 ≤ ··· ≤tL < th) relative to
+Eq. (1). Thetemporal constraint scoreis calcu-
+lated as the validity ratio:
+Stemp(r) =
+∑
+p∈Ibody I(Φ time(p))
+|Ibody|+ϵ (8)
+where I(·)is the indicator function and ϵis a
+smoothing term. Second, to evaluate rule confi-
+dence, we calculate thehistorical confidence score
+(Agrawal et al., 1993) as the conditional probabil-
+ity:
+Sconf(r) = supp(Body(r)∧Head(r))
+supp(Body(r)) +ϵconf
+(9)
+where supp(·)counts occurrences satisfying tem-
+poral constraints. Crucially, the denomina-
+tor supp(Body(r)) captures all premise activa-
+tions—including counter-examples where the head
+is absent—thereby penalising rules that are statisti-
+cally frequent but lack precision.
+Semantic Consistency.To capture intrinsic se-
+mantic plausibility, we utilize a zero-shot evaluator
+based on embedding similarity using templatesH+
+andH−(see Appendix B). We encode the rule r
+and templates into embeddings vr and vt using
+Sentence-BERT. Thesemantic consistency score
+is:
+Ssem(r) =σ
+(
+max
+t∈H+
+sim(vr,v t)−max
+t∈H−
+sim(vr,v t)
+)
+(10)
+LLM-based Logical Coherence.Since embed-
+dings may overlook nuanced logical inconsisten-
+cies, we incorporate anLLM-as-a-Judge(Zheng
+et al., 2023) module. The LLM evaluates the ruler
+on a continuous scaleSllm(r)∈[0,1], based on cri-
+teria such as causal plausibility and generalization
+ability.
+Rule Calibration via Beta CDF.We aggregate
+the results intoSraw. To achieve sharper separation
+between high- and low-quality rules, we apply a
+non-linear calibration using the regularized Beta
+CDF (Kull et al., 2017):
+Sfinal(r) =F Beta(Sraw(r);α,β)
+=
+∫ Sraw(r)
+0
+xα−1(1−x)β−1
+B(α,β) dx
+(11)
+where α,β >1control the transition steepness.
+Finally, we retain rules withSfinal(r)≥τto form
+therefined rule setH
+′
+rule.
+4.3 Phase III: Inference & Prediction
+Aggregation
+In this phase, we deployH
+′
+rule to forecast the query
+q= (e s,rq,?,t q) via rule matching and score ag-
+gregation.
+4.3.1 Rule Matching
+We retrieve rules r∈ H
+′
+rule matching rq and
+ground them inG<tq. Valid pathsp starting from
+es must satisfy the rule structure and temporal con-
+straints (events occurring beforetq).
+4.3.2 Candidate Scoring and Aggregation
+Valid paths point to candidate entitiese. We aggre-
+gate the contributions of rules and paths to calculate
+the confidence score:
+Score(e|q) =
+∑
+r∈Rq
+∑
+p∈M(r,e)
+Sfinal(r)·η(p,tq)
+(12)
+whereM(r,e) is the set of paths of ruler leading
+toe, andSfinal(r) is the calibrated score in Eq. (11).
+The time decayη(p,tq)is defined as:
+η(p,tq) = exp(−λ|tq−tlast(p)|)(13)
+wheretlast(p) is the timestamp of latest event in
+path p, and λis the decay rate. This weight-
+ing reflects the assumption that paths grounded in
+more recent evidence are more predictive for future
+queries. We rank candidates by their aggregated
+scores to select top predictions. The CRI algorithm
+is provided in Appendix E.
+5 Experiments
+5.1 Experimental Settings
+Datasets.We evaluate our framework on three
+standard TKG benchmarks: ICEWS14 (García-
+Durán et al., 2018), ICEWS18 (Jin et al., 2020),
+and ICEWS05-15 (García-Durán et al., 2018). De-
+tailed statistics are provided in Appendix A.
+Baselines.We compare CRI against comprehen-
+sive state-of-the-art methods, categorized into three
+groups.Embedding-based Methods:encode tem-
+poral dynamics into continuous vector spaces, in-
+cluding RE-NET (Jin et al., 2020), RE-GCN (Li
+et al., 2021), and TiRGN (Li et al., 2022).Rule-
+based Methods:mine logical rules for TKG fore-
+casting, including TLogic (Liu et al., 2022) and
+TR-Rules (Li et al., 2023).LLM-based & Hybrid
+Methods:leverage the power of LLMs, including
+ICL-based GPT-NeoX (Lee et al., 2023) and PPT
+29440
+
+===== PDF PAGE 6 =====
+Type Models Train ICEWS14 ICEWS05-15 ICEWS18
+MRR H@1 H@3 H@10 MRR H@1 H@3 H@10 MRR H@1 H@3 H@10
+♠
+RE-NET!0.383 0.287 0.413 0.545 0.430 0.313 0.469 0.635 0.288 0.191 0.324 0.475
+RE-GCN!0.425 0.320 0.476 0.627 0.478 0.371 0.535 0.682 0.326 0.224 0.368 0.527
+TiRGN!0.441 0.341 0.497 0.650 0.495 0.389 0.559 0.703 0.336 0.232 0.380 0.542
+TLogic!0.390 0.295 0.437 0.573 0.459 0.360 0.518 0.646 0.298 0.205 0.340 0.485
+TR-Rules!0.433 0.340 0.486 0.612 0.476 0.371 0.538 0.676 0.304 0.211 0.346 0.489
+♣
+PPT!0.384 0.289 0.425 0.570 0.389 0.286 0.434 0.586 0.266 0.169 0.306 0.454
+Llama-2-7b-CoH!– 0.349 0.470 0.591 – 0.386 0.541 0.699 – 0.219 0.361 0.520
+Vicuna-7b-CoH!– 0.328 0.457 0.656 – 0.392 0.546 0.707 – 0.206 0.344 0.531
+GPT-NeoX%– 0.334 0.460 0.565 – – – – – 0.192 0.313 0.414
+Mixtral-8x7B-CoH%0.439 0.331 0.496 0.649 0.497 0.380 0.564 0.713 – – – –
+♢
+G2S!– 0.383 0.541 0.686 – – – – – 0.230 0.353 0.466
+LLM-DA (RE-GCN)%0.461 0.356 0.515 0.662 0.501 0.394 0.568 0.710 – – – –
+LLM-DA (TiRGN)%0.471 0.369 0.526 0.671 0.521 0.416 0.586 0.728 – – – –
+AnRe%0.474 0.369 0.511 0.657 0.509 0.391 0.580 0.696 0.355 0.260 0.392 0.567
+Ours CRI%0.498 0.381 0.551 0.702 0.531 0.407 0.593 0.751 0.388 0.274 0.421 0.578
+Table 1: Performance comparison of TKG forecasting on ICEWS14, ICEWS05-15, and ICEWS18. The best results
+areboldedand the second-best results are underlined.♠denotes traditional embedding/rule-based methods,♣
+represents pure LLM-based approaches, and♢indicates Hybrid methods.
+(Xu et al., 2023); chain-of-history (CoH)-based
+(Xia et al., 2024); and further combine LLMs with
+temporal patterns G2S (Bai et al., 2025) and AnRe
+(Tang et al., 2025); as well as the rule-enhanced
+method LLM-DA (Wang et al., 2024).
+Implementation Details.For theContext-Aware
+Rule GenerationandLLM-based Logical Coher-
+encemodules, we utilize gpt-3.5-turbo-0125
+via the OpenAI API to ensure cost-effectiveness
+and reproducibility. We evaluate performance
+using standard metrics:Mean Reciprocal Rank
+(MRR) andHits@N( N= 1,3,10 ) under thetime-
+aware filteredsetting. For hyperparameters, we set
+the temporal decay rate λ= 0.1in Phase I and
+III. The discriminator thresholdτis empirically set
+to 0.5. All experiments are conducted on a single
+NVIDIA RTX 3090 GPU.
+We provide theparameter sensitivity analysis
+in Appendix C and thecost and efficiency analysis
+in Appendix D.
+5.2 Main Results
+Table 1 presents the TKG forecasting performance
+on all three datasets. Overall,CRIachieves con-
+sistent state-of-the-art performance, outperforming
+both strong embedding baselines and competitive
+LLM-based approaches.
+Superiority over Rule-based Baselines.Com-
+pared to the traditional rule-based TLogic and TR-
+Rules, CRI demonstrates significant improvements,
+particularly in the Hit@10 metric (+12.9%over
+TLogic on ICEWS14). Traditional methods suf-
+fer from rule sparsity as they rely on strict statis-
+tical path matching. In contrast, CRI leverages
+the semantic generalization capability of the LLM
+Generator to induce high-coverage rule hypothe-
+ses, effectively capturing long-tail and semantic
+patterns that rigid rule enumeration misses.
+Superiority over LLM-based Methods.Pure
+LLM methods like GPT-NeoX often yield sub-
+optimal performance due to ungrounded reason-
+ing. Even compared to the strong hybrid LLM
+& rule baseline LLM-DA, CRI achieves notable
+gains (+2.7%MRR on ICEWS14). While LLM-
+DA relies on a single confidence score, CRI’sFact-
+Grounded Rule Evaluatorfilters noise via multi-
+dimensional discrimination (temporal, semantic,
+and logical). This ensures that the generated rules
+are not only high-coverage but also high-precision,
+leading to more reliable TKG forecasting.
+5.3 Impact of Model Backbones and Scale
+To evaluate the robustness and scalability of CRI,
+we examine the impact of different LLM back-
+bones and scales on forecasting quality. We select
+five representative models, ranging from efficient
+open-source models (Qwen2.5-7B, InternLM2.5-
+7B, Llama-3-8B) to larger-scale or closed-source
+models (GPT-3.5-Turbo, Llama-3.3-70B).
+Table 2 summarizes the performance across
+three datasets. First, regarding model architectures,
+CRI demonstrates strong robustness across differ-
+ent backbones. Efficient 7B-parameter models like
+Qwen2.5 and Llama-3-8B achieve competitive re-
+sults comparable to GPT-3.5-Turbo, indicating that
+our framework effectively activates the reasoning
+potential of smaller models. Second, regarding
+29441
+
+===== PDF PAGE 7 =====
+Model Backbone ICEWS14 ICEWS05-15 ICEWS18
+MRR H@1 H@3 H@10 MRR H@1 H@3 H@10 MRR H@1 H@3 H@10
+InternLM2.5-7B 48.7 36.9 54.1 69.5 52.1 39.4 58.0 74.2 37.5 26.3 41.0 56.8
+Qwen2.5-7B 49.6 37.8 55.0 70.3 52.9 40.4 59.1 74.9 39.0 27.6 42.0 57.6
+Llama-3-8B 49.3 37.5 54.8 69.9 52.6 40.1 58.8 74.7 38.2 26.9 41.7 57.3
+GPT-3.5-Turbo 49.8 38.1 55.1 70.2 53.1 40.7 59.3 75.1 38.8 27.4 42.1 57.8
+Llama-3.3-70B 60.6 51.1 64.6 78.1 65.9 55.8 71.5 84.4 56.4 48.4 58.7 70.2
+Table 2: Impact of LLM backbones and model scale on forecasting performance. The table compares standard-scale
+models (∼7B) with a large-scale model (70B), demonstrating both the stability of CRI on smaller backbones and its
+scalability with larger models.
+model scale, increasing the parameter count yields
+performance gains. Within the Llama-3 family,
+scaling from 8B to 70B results in a substantial im-
+provement (e.g., +18.2% MRR on ICEWS18). This
+trend suggests that CRI can effectively leverage the
+superior reasoning capabilities of large-scale mod-
+els to capture complex temporal patterns, demon-
+strating the framework’s potential for scalability.
+5.4 Ablation Study
+To assess the contribution of each component in
+CRI, we conduct a comprehensive ablation study
+on the ICEWS14 dataset. We compare the full
+model against several variants by removing key
+modules. The results are summarized in Table 3.
+System Variant MRR H@1 H@3 H@10
+CRI (Full Model) 0.498 0.381 0.551 0.702
+w/o Generator (Sys. 1) 0.390 0.295 0.437 0.573
+w/o Discriminator (Sys. 2) 0.462 0.358 0.518 0.665
+w/o Rule Calibration 0.489 0.373 0.542 0.696
+Table 3: System-level ablation study. "w/o Genera-
+tor" replaces the LLM with traditional path mining
+(TLogic); "w/o Discriminator" bypasses the evaluation
+phase; "w/o Calibration" uses linear score aggregation.
+Impact of Rule Generator (System 1).Replac-
+ing the LLM-based Generator with traditional con-
+strained random walks (essentially reverting to
+TLogic (Liu et al., 2022)) results in the most sig-
+nificant performance drop (-21.7%in MRR). This
+confirms that purely symbolic methods suffer from
+severe sparsity and fail to capture complex patterns.
+The LLM’s ability to abstract generalized rules
+from limited paths is the primary driver of CRI’s
+high coverage.
+Impact of Fact-Grounded Discriminator (Sys-
+tem 2).Removing the Discriminator and treating
+all LLM-generated rules as valid leads to a 7.2%
+drop in MRR. This underscores the necessity of rig-
+orous verification: while LLMs excel at abstracting
+patterns, they frequently generate rules that are lin-
+guistically plausible yet lack historical grounding
+or violate temporal causality. System 2 effectively
+filters out such spurious noise, ensuring high preci-
+sion.
+Effectiveness of Calibration.Replacing the non-
+linear Beta CDF calibration with simple linear ag-
+gregation causes a slight performance decline. The
+Beta CDF helps to sharpen the decision bound-
+ary, effectively separating high-quality rules from
+ambiguous ones, which linear summation fails to
+achieve efficiently.
+5.5 Effectiveness of Multi-Dimensional
+Discrimination
+To verify the contribution of each evaluation di-
+mension defined in the Methodology, we perform
+a fine-grained ablation within System 2. We se-
+lectively disable each of the four scoring metrics:
+Temporal Constraint (Stemp), Statistical Confidence
+(Sconf), Semantic Consistency (Ssem), and Logical
+Coherence (Sllm). The results in Table 4 demon-
+strate that all dimensions are complementary.
+Ablated Metric MRR H@1 H@3 H@10
+CRI (Full Metrics) 0.498 0.381 0.551 0.702
+w/o Temporal (Stemp) 0.482 0.365 0.535 0.688
+w/o Confidence (Sconf) 0.485 0.368 0.538 0.690
+w/o Semantic (Ssem) 0.490 0.375 0.544 0.695
+w/o Logical (Sllm) 0.493 0.378 0.548 0.699
+Table 4: Fine-grained ablation of the four scores within
+the Fact-Grounded Evaluator. Each metric addresses a
+specific type of noise in generated rules.
+Temporal & Statistical Grounding (Stemp,S conf).
+The removal of the Temporal Constraint ( Stemp)
+results in the most significant performance drop,
+29442
+
+===== PDF PAGE 8 =====
+confirming that strict causal ordering is critical to
+prevent information leakage. Similarly, excluding
+Statistical Confidence (Sconf) impairs the distinc-
+tion between robust historical patterns and rare co-
+incidences, leading to notable degradation.
+Semantic & Logical Consistency ( Ssem,S llm).
+Ablating Semantic Consistency (Ssem) or Logical
+Coherence (Sllm) causes moderate declines. While
+statistical metrics target factual errors, these fil-
+ters specifically eliminate logically unsound pat-
+terns—such as tautologies or irrelevant associa-
+tions—that may coincidentally possess data sup-
+port. Their integration ensures that retained rules
+are both empirically grounded and interpretably
+valid.
+Overall, removing any single dimension of the
+critic degrades performance. Notably, removing
+the temporal constraint causes a substantial drop,
+highlighting the importance of strictly enforcing
+causal ordering in TKG forecasting. The statistical
+and semantic scores act as complementary filters,
+ensuring rules are both empirically grounded and
+logically sound.
+5.6 Performance on Sparse Data
+A key advantage of CRI is its ability to han-
+dle data sparsity via LLM-based generalization.
+We divide the relations in ICEWS14 into three
+groups based on their frequency:Sparse( <50 in-
+stances),Medium( 50−500), andFrequent(>500 ).
+We compare the Hits@10 performance of CRI
+against TLogic (rule-based baseline) and RE-GCN
+(embedding-based baseline).
+Sparse
+(<50, 62%)
+Medium
+(50-500, 27%)
+Frequent
+( 500, 12%)
+Relation Sparsity Level
+0.0
+0.1
+0.2
+0.3
+0.4
+0.5
+0.6
+0.7
+0.8
+Hits@10
+0.28
+0.52
+0.65
+0.35
+0.58
+0.68
+0.58
+0.68
+0.73
++107%
+Key Insight:
+CRI shows significant superiority
+on sparse relations via LLM-based
+semantic generalization
+Performance on Relations with Different Sparsity Levels (ICEWS14)
+TLogic RE-GCN CRI (Ours)
+Figure 3: Hits@10 performance across relation groups
+with different sparsity levels.
+As illustrated in Figure 3, traditional symbolic
+methods like TLogic perform poorly on sparse rela-
+tions due to the lack of sufficient path evidence for
+rule mining. Embedding methods also struggle to
+learn distinct representations for rare relations. In
+contrast, CRI outperforms baselines significantly
+on theSparsegroup. This confirms that ourGen-
+eratorsuccessfully transfers semantic knowledge
+from frequent patterns to rare ones, constructing
+high-quality rules even with limited observations.
+5.7 Case Study
+Case 1: Improved Coverage (vs. TLogic).Query:
+(South Korea, Sign_agreement, ?, 2014-05-12).
+Target:Japan.
+TLogic fails to answer this query because the
+specific path pattern has low support in history.
+However, CRI’s Generator successfully induces a
+generalized rule:
+rgen :Visit(A,B,t 1)∧Express_intent_coop(B,A,t2)
+→Sign_agreement(A,B,t3) (t 1 <t 2 <t 3)
+Although the exact path sequence was rare, the
+semantic pattern “Visit→Intent→Agreement” is
+generalized by the LLM. CRI retrieves this rule
+and correctly predictsJapan.
+Case 2: Improved Precision (vs. LLM-DA).
+Query:(Citizen, Protest, ?, 2014-08-01).Tar-
+get:Government. LLM-DA generates a high-
+confidence rule based on spurious correlation: “If
+Protesthappens, thenAppealhappens”. While
+statistically frequent, the temporal order is often
+reversed in the graph. CRI’s Discriminator detects
+this causality violation (Stemp≈0) and rejects the
+rule. Instead, CRI uses a strictly causal rule:
+rcri :Impose_Sanction(Gov,Cit,t 1)
+→Protest(Cit,Gov,t2) (t 1<t 2)
+This rule respects temporal constraints, leading to
+a correct prediction, whereas LLM-DA’s hallucina-
+tory rule leads to an incorrect entity.
+5.8 Error Analysis
+We identify three dominant failure modes of CRI
+by examining incorrect predictions on ICEWS14.
+Entity Ambiguity.The gap between Hits@10
+(0.702) and Hits@1 (0.381) reveals that the correct
+entity frequently appears in the candidate set but is
+not ranked first. This occurs when multiple entities
+share similar relational patterns under the matched
+rules, making top-1 disambiguation difficult. Rule-
+based scoring aggregates structural evidence but
+lacks entity-level features to distinguish semanti-
+cally similar candidates.
+29443
+
+===== PDF PAGE 9 =====
+Insufficient Path Evidence.While the LLM
+Generator mitigates sparsity for rarerelations(Fig-
+ure 3), rareentitiesthat appear infrequently in the
+training graph still lack sufficient grounding paths
+for precise scoring. When|Ibody|is small, the dis-
+criminator scores become unreliable, and the tem-
+poral recency weightingη(p,tq) has limited signal
+to differentiate candidates.
+Semantic Pruning Misses.The top- k semantic
+pruning may exclude relations with low surface-
+level similarity to the query relation but valid causal
+connections. Relaxingk increases recall but intro-
+duces noise, suggesting an adaptive pruning strat-
+egy as a promising direction for future work.
+6 Conclusion
+In this paper, we proposeCritic-GuidedRule
+Induction (CRI), a novel framework designed to
+enhance Temporal Knowledge Graph (TKG) fore-
+casting by combining the generative capabilities
+of LLMs with rigorous, fact-grounded discrimina-
+tion. Specifically, CRI first employs a generator
+to abstract broad rule hypotheses from historical
+paths, effectively addressing the rule sparsity is-
+sue. To mitigate spurious correlations, we design
+a multi-dimensional discriminator that rigorously
+evaluates rules by assessing temporal causality, se-
+mantic coherence, and statistical support. This
+decoupled paradigm ensures that the induced rules
+cover a wide range of scenarios (high-coverage)
+while maintaining accuracy and relevance (high-
+precision). Experimental results demonstrate that
+CRI achieves state-of-the-art performance against
+strong baselines.
+Limitations
+Despite CRI’s superior performance, we acknowl-
+edge limitations common to LLM-based frame-
+works. First, relying on LLMs for induction in-
+troduces higher computational costs compared to
+embedding-based baselines. Although offline in-
+duction mitigates online overhead, the initial API
+resource consumption remains significant. Second,
+rule quality is bounded by the backbone model.
+While our discriminator filters noise, challenges
+persist if the LLM generates spurious content or
+lacks specific domain knowledge for niche events.
+Finally, our constrained random walk prioritizes
+local temporal dynamics. Patterns requiring global
+structural awareness or extremely long-term depen-
+dencies might be less effectively captured. Future
+work will explore distilling rules into smaller mod-
+els to reduce API dependency.
+Acknowledgments
+The authors sincerely thank the anonymous review-
+ers for their valuable comments and suggestions,
+which have greatly improved this paper. This work
+is supported by the National Natural Science Foun-
+dation of China (62276057).
+References
+Rakesh Agrawal, Tomasz Imieli´nski, and Arun Swami.
+1993. Mining association rules between sets of items
+in large databases. InProceedings of the 1993 ACM
+SIGMOD international conference on Management
+of data, pages 207–216.
+Long Bai, Zixuan Li, Xiaolong Jin, Jiafeng Guo, Xueqi
+Cheng, and Tat-Seng Chua. 2025. G2S: A general-to-
+specific learning framework for temporal knowledge
+graph forecasting with large language models. In
+Findings of the Association for Computational Lin-
+guistics: ACL 2025, pages 20927–20938, Vienna,
+Austria. Association for Computational Linguistics.
+Borui Cai, Yong Xiang, Longxiang Gao, He Zhang,
+Yunfeng Li, and Jianxin Li. 2023. Temporal knowl-
+edge graph completion: a survey. InProceedings of
+the Thirty-Second International Joint Conference on
+Artificial Intelligence, pages 6545–6553.
+Alberto García-Durán, Sebastijan Dumanˇci´c, and Math-
+ias Niepert. 2018. Learning sequence encoders for
+temporal knowledge graph completion. InProceed-
+ings of the 2018 Conference on Empirical Methods
+in Natural Language Processing, pages 4816–4821,
+Brussels, Belgium. Association for Computational
+Linguistics.
+Zhen Han, Peng Chen, Yunpu Ma, and V olker Tresp.
+2020. Explainable subgraph reasoning for forecast-
+ing on temporal knowledge graphs. InInternational
+conference on learning representations.
+Woojeong Jin, Meng Qu, Xisen Jin, and Xiang Ren.
+2020. Recurrent event network: Autoregressive struc-
+ture inferenceover temporal knowledge graphs. In
+Proceedings of the 2020 Conference on Empirical
+Methods in Natural Language Processing (EMNLP),
+pages 6669–6683, Online. Association for Computa-
+tional Linguistics.
+Meelis Kull, Telmo Silva Filho, and Peter Flach. 2017.
+Beta calibration: a well-founded and easily imple-
+mented improvement on logistic calibration for bi-
+nary classifiers. InArtificial intelligence and statis-
+tics, pages 623–631. PMLR.
+Dong-Ho Lee, Kian Ahrabian, Woojeong Jin, Fred
+Morstatter, and Jay Pujara. 2023. Temporal knowl-
+edge graph forecasting without knowledge using in-
+29444
+
+===== PDF PAGE 10 =====
+context learning. InProceedings of the 2023 Con-
+ference on Empirical Methods in Natural Language
+Processing, pages 544–557, Singapore. Association
+for Computational Linguistics.
+Ningyuan Li, E Haihong, Shi Li, Mingzhi Sun, Tianyu
+Yao, Meina Song, Yong Wang, and Haoran Luo. 2023.
+Tr-rules: Rule-based model for link forecasting on
+temporal knowledge graph considering temporal re-
+dundancy. InFindings of the association for compu-
+tational linguistics: EMNLP 2023, pages 7885–7894.
+Yujia Li, Shiliang Sun, and Jing Zhao. 2022. Tirgn:
+Time-guided recurrent graph network with local-
+global historical patterns for temporal knowledge
+graph reasoning. InProceedings of the Thirty-First
+International Joint Conference on Artificial Intel-
+ligence, IJCAI-22, pages 2152–2158. International
+Joint Conferences on Artificial Intelligence Organi-
+zation. Main Track.
+Zixuan Li, Xiaolong Jin, Wei Li, Saiping Guan, Jiafeng
+Guo, Huawei Shen, Yuanzhuo Wang, and Xueqi
+Cheng. 2021. Temporal knowledge graph reason-
+ing based on evolutional representation learning. In
+Proceedings of the 44th international ACM SIGIR
+conference on research and development in informa-
+tion retrieval, pages 408–417.
+Ruotong Liao, Xu Jia, Yangzhe Li, Yunpu Ma, and
+V olker Tresp. 2024. GenTKG: Generative forecast-
+ing on temporal knowledge graph with large language
+models. InFindings of the Association for Computa-
+tional Linguistics: NAACL 2024, pages 4303–4317,
+Mexico City, Mexico. Association for Computational
+Linguistics.
+Yushan Liu, Yunpu Ma, Marcel Hildebrandt, Mitchell
+Joblin, and V olker Tresp. 2022. Tlogic: Tempo-
+ral logical rules for explainable link forecasting on
+temporal knowledge graphs. InProceedings of the
+AAAI conference on artificial intelligence, volume 36,
+pages 4120–4127.
+Linhao Luo, Jiaxin Ju, Bo Xiong, Yuan-Fang Li, Gho-
+lamreza Haffari, and Shirui Pan. 2025. Chatrule:
+Mining logical rules with large language models for
+knowledge graph reasoning. InPacific-asia confer-
+ence on knowledge discovery and data mining, pages
+314–325. Springer.
+Nils Reimers and Iryna Gurevych. 2019. Sentence-
+BERT: Sentence embeddings using Siamese BERT-
+networks. InProceedings of the 2019 Conference on
+Empirical Methods in Natural Language Processing
+and the 9th International Joint Conference on Natu-
+ral Language Processing (EMNLP-IJCNLP), pages
+3982–3992, Hong Kong, China. Association for Com-
+putational Linguistics.
+Guo Tang, Zheng Chu, Wenxiang Zheng, Junjia Xi-
+ang, Yizhuo Li, Weihao Zhang, Ming Liu, and Bing
+Qin. 2025. AnRe: Analogical replay for temporal
+knowledge graph forecasting. InProceedings of the
+63rd Annual Meeting of the Association for Compu-
+tational Linguistics (Volume 1: Long Papers), pages
+4632–4650, Vienna, Austria. Association for Compu-
+tational Linguistics.
+Jiapu Wang, Kai Sun, Linhao Luo, Wei Wei, Yongli
+Hu, Alan W Liew, Shirui Pan, and Baocai Yin. 2024.
+Large language models-guided dynamic adaptation
+for temporal knowledge graph reasoning.Advances
+in Neural Information Processing Systems, 37:8384–
+8410.
+Yuwei Xia, Ding Wang, Qiang Liu, Liang Wang, Shu
+Wu, and Xiaoyu Zhang. 2024. Chain-of-history rea-
+soning for temporal knowledge graph forecasting.
+Preprint, arXiv:2402.14382.
+Wenjie Xu, Ben Liu, Miao Peng, Xu Jia, and Min Peng.
+2023. Pre-trained language model with prompts for
+temporal knowledge graph completion. InFindings
+of the Association for Computational Linguistics:
+ACL 2023, pages 7790–7803, Toronto, Canada. As-
+sociation for Computational Linguistics.
+Lianmin Zheng, Wei-Lin Chiang, Ying Sheng, Siyuan
+Zhuang, Zhanghao Wu, Yonghao Zhuang, Zi Lin,
+Zhuohan Li, Dacheng Li, Eric Xing, and 1 others.
+2023. Judging llm-as-a-judge with mt-bench and
+chatbot arena.Advances in neural information pro-
+cessing systems, 36:46595–46623.
+Cunchao Zhu, Muhao Chen, Changjun Fan, Guangquan
+Cheng, and Yan Zhang. 2021. Learning from history:
+Modeling temporal knowledge graphs with sequen-
+tial copy-generation networks. InProceedings of the
+AAAI conference on artificial intelligence, volume 35,
+pages 4732–4740.
+A Dataset Details
+We evaluate our proposed framework on three
+standard TKG benchmarks:ICEWS14(García-
+Durán et al., 2018),ICEWS18(Jin et al., 2020),
+andICEWS05-15(García-Durán et al., 2018).
+These datasets are subsets of theIntegrated Crisis
+Early Warning System (ICEWS), recording times-
+tamped political events between international en-
+tities. ICEWS14 and ICEWS18 cover events in
+2014 and 2018 respectively, while ICEWS05-15
+spans a longer period from 2005 to 2015, providing
+a robust testbed for long-term temporal reasoning.
+Table 5 presents the detailed statistics.
+B Prompts and Semantic Templates
+B.1 Rule Generation Prompt
+Table 6 details the specific prompt structure used
+to instruct the LLM for temporal rule induction.
+We employ a few-shot prompting strategy to guide
+the model in understanding the temporal Horn rule
+format.
+29445
+
+===== PDF PAGE 11 =====
+Dataset Schema # Entity # Relation # Train # Valid # Test Granularity
+ICEWS14 CAMEO 7,128 230 74,845 8,514 7,371 1 day
+ICEWS18 CAMEO 23,033 256 373,018 45,995 49,545 1 day
+ICEWS05-15 CAMEO 10,488 251 368,868 46,302 46,159 1 day
+Table 5: Statistics of the datasets. “Entity/Relation” denotes the number of entities/relations, and “Train/Valid/Test”
+denotes the number of facts in each set.
+Component Content / Template
+System Role You are an expert in temporal logic
+reasoning. Your task is to abstract
+general logical rules from specific
+historical paths.
+Task Instruction Given a set of temporal paths start-
+ing from entityes, identify relational
+patterns that logically lead to the tar-
+get relationrq. Ignore specific entity
+names and focus on relations and tem-
+poral order.
+Few-shot Input Path:(US, negotiate, Iran, t1)
+→(Iran, sign_deal, US,t2)
+Examples Extracted Rule:
+negotiate(A,B,T 1) ∧
+sign_deal(B,A,T 2) →
+improve_relations(A,B,T 3) where
+T1≤T2 <T 3.
+Context InputQuery:(e s,r q,?,t q)
+Sampled Paths:P={p1,...,p N}
+Output Format Generate a list of temporal Horn
+rules:r 1,r 2,...
+Table 6: Prompt template for rule generation.
+B.2 Semantic Consistency Templates
+To rigorously evaluate the semantic plausibility
+of the generated rules without requiring labeled
+ground truth, we construct two contrasting sets of
+rule templates:High-Quality Templates(H+) and
+Low-Quality Templates(H−). Table 7 provides rep-
+resentative examples from both categories. During
+the evaluation phase, the semantic scoreSsem(r) is
+computed by measuring the contrastive similarity
+between the embedding of a generated rule candi-
+datevr and these templates.
+C Parameter Sensitivity Analysis
+We investigate the impact of two key hyperparam-
+eters on ICEWS14: the filtering threshold τand
+the temporal decay rate λ. First, the threshold τ
+governs the strictness of the Discriminator. As illus-
+trated in Figure 4, performance peaks atτ= 0.5;
+lower thresholds admit excessive noise (false posi-
+tives), whereas higher values (>0.7) aggressively
+discard valid but less confident rules, thereby re-
+ducing recall. Second, regarding the decay rate
+λ, which balances the importance of recent versus
+distant history, we observe optimal performance
+atλ= 0.1. Deviating from this optimum either
+over-penalizes historical context (largerλ) or fails
+to capture the temporal drift of events (smallerλ).
+D Cost and Efficiency Analysis
+Financial Cost.CRI adopts a “generate-once,
+inference-many” paradigm. The rule induction
+(Phase I & II) is a one-time offline process. Using
+gpt-3.5-turbo, the total cost to induce rules for
+the ICEWS14 dataset (approx. 7k entities, 230 re-
+lations) is approximately $28.50 (based on current
+OpenAI pricing: $0.50/1M input tokens, $1.50/1M
+output tokens, with∼200 sampled paths per rela-
+tion across 5 refinement iterations).
+For organizations with GPU infrastructure, open-
+source models can be deployed locally, though the
+GPU inference costvaries significantly. Specifi-
+cally, utilizing efficient models like Llama-3-8B or
+Qwen2.5-7B incurs approximately $24–$26 in es-
+timated GPU compute costs, which is comparable
+to GPT-3.5 API fees. In contrast, the larger Llama-
+3.3-70B costs approximately $95 due to its massive
+parameter count and slower inference speed. While
+this is the most expensive option, it achieves the
+highest MRR (60.6%) and may be cost-effective
+for production deployments where rule quality is
+critical.
+Crucially, baseline methods like TiRGN, RE-
+Net, and TLogic are purely graph-based or sym-
+bolic approaches that donotuse LLMs, thus in-
+curring zero LLM-related costs. Their expenses
+arise entirely from GPU training time (for embed-
+ding methods) or CPU rule mining (for symbolic
+methods). CRI’s LLM cost is a one-time invest-
+ment—once generated, rules can be reused indefi-
+nitely without additional inference calls.
+Time Efficiency.Unlike embedding-based meth-
+ods that require extensive GPU hours for iterative
+29446
+
+===== PDF PAGE 12 =====
+High-Quality Templates(H +)
+Pattern Type Template Rule Description
+Causal Chain If entityA negotiates withB at timeT1, andB signs an agreement with A atT2 (T1 < T2),
+thenAlikely cooperates withBat a future timeT 3 (T2 <T 3).
+Temporal Precedence If countryA imposes sanctions on B atT1, and B protests againstA atT2 (T1 < T2), then
+diplomatic relations betweenAandBdeteriorate atT 3 (T2 <T 3).
+Transitive Inference If organizationA funds projectB atT1, andB collaborates with institutionC atT2 (T1 <T 2),
+thenAeffectively establishes a partnership withCatT 3.
+Conditional Pattern If leaderA visits countryB atT1, and an economic agreement follows atT2 (T1≤T2), then
+trade volume betweenA’s nation andBincreases atT 3.
+Low-Quality Templates(H−)
+Pattern Type Template Rule Description
+Tautology If entityA has relationR withB at timeT1, thenA implies relationR withB at the same time
+T1 (Redundant information).
+Circular Logic IfA cooperates withB atT1, implyingB cooperates withA atT1, thenA cooperates withB at
+T1 (Reasoning in circles).
+Temporal Violation If eventE occurs at timeT2, andE is claimed to cause outcomeO at an earlier timeT1 where
+T1 <T 2 (Effect precedes cause).
+Semantic Incoherence If CountryA signs a treaty with CountryB atT1, then CountryA is topologically located inside
+CountryBatT 2 (Semantic type mismatch / Illogical implication).
+Overgeneralization If any entity A interacts with any entity B at time T1, then a specific relation Rtarget holds
+betweenAandBatT 2 (Lack of specific conditions).
+Self-contradiction IfA provides military aid toB atT1 andA imposes sanctions onB atT1, thenA maintains a
+neutral stance towardBatT 2 (Contradictory premises).
+Table 7: Representative examples of high-quality (H+) and low-quality (H−) rule templates.
+0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9
+Threshold 
+0.45
+0.46
+0.47
+0.48
+0.49
+0.50MRR
+ Peak performance
+(a) Filtering Threshold 
+MRR
+Optimal ( =0.5)
+0.0 0.1 0.2 0.3 0.4 0.5
+Decay Rate 
+0.44
+0.45
+0.46
+0.47
+0.48
+0.49
+0.50MRR
+Too
+small
+Too
+large
+(b) Temporal Decay Rate 
+MRR
+Optimal ( =0.1)
+Figure 4: Sensitivity analysis of the Filtering Thresholdτand Decay Rateλon forecasting performance.
+0 5 10 15 20 25 30
+Offline Time (hours)
+0.40
+0.45
+0.50
+0.55
+0.60MRR Performance
+TiRGN
+CRI (GPT-3.5)
+CRI (Llama-3.3-70B)
+(a) Performance vs. Time
+Embedding-based
+Rule Mining
+CRI (Ours)
+TLogic TiRGN CRI
+(GPT-3.5)
+CRI
+(Llama-3-8B)
+CRI
+(Llama-70B)
+0
+20
+40
+60
+80
+100Value
+8.0h 24.0h 4.2h 3.9h 5.1h$0.00 $0.00
+$28 $26
+$95
+70B: Highest cost
+but best MRR
+(60.6%)
+(b) Time & Cost Comparison
+Time (×10h)
+Cost ($)
+Figure 5: Comparison of MRR performance vs. Offline Time Cost and Financial Cost.
+29447
+
+===== PDF PAGE 13 =====
+gradient descent training, CRI is training-free. The
+Phase I sampling and Phase II generation take ap-
+proximately 4–5 hours on a standard CPU/GPU
+workstation for ICEWS14. Crucially, the online
+inference (Phase III) is highly efficient, taking
+only milliseconds per query using simple symbolic
+matching, as illustrated in Figure 5. This makes
+CRI suitable for scenarios requiring transparent
+and rapid decision-making.
+E Algorithm of CRI
+Algorithm 1 outlines the computational procedure
+of CRI, which proceeds in three sequential phases.
+Algorithm 1Critic-Guided Rule Induction (CRI)
+Require: Historical TKG G<t, Query q=
+(es,rq,?,t q), Hyperparamsλ,k,τ
+Ensure:Top-Kpredicted entities forq
+1:Phase I: Contextual Sampling
+2:P← ⋃
+ei∈EConstrainedWalk(ei,G<t,χ(tnext))
+{Sample paths ensuringtnext<t cur}
+3:Phase II: Gen-Disc Decoupling
+4:C top←Top-k({δ(rq,rj)|rj∈R}){Seman-
+tic Pruning}
+5:R hyp ←LLM.Generate(P,Ctop) {Hypothe-
+sis Induction}
+6:R refined←∅
+7:foreach ruler∈Rhyp do
+8: Ground r inG<t to obtain path instances
+Ibody
+9:S raw ←Agg(Stemp,Sconf,Ssem,Sllm)
+{Multi-dim Evaluation}
+10:S final ←FBeta(Sraw) {Decisiveness Cali-
+bration}
+11:ifS final≥τthen
+12:R refined←Rrefined∪{(r,Sfinal)}
+13:end if
+14:end for
+15:Phase III: Inference & Aggregation
+16:Score(e)←0for alle∈E
+17:foreach ruler∈Rrefined matchingrq do
+18: foreach valid path p∈Ibody leading to e
+do
+19:η(p)←exp(−λ|tq−tlast(p)|){Time
+Decay}
+20:Score(e)←Score(e) +S final(r)·η(p)
+21:end for
+22:end for
+23:returnTop-K(Score)
+29448

@@ -1,0 +1,242 @@
+{
+  "probe": "Idea 2 - Streaming TKG Working-Memory Compaction (ICEWS0515 full test, 69147 facts)",
+  "dataset": {
+    "num_entities": 10488,
+    "num_relations": 251,
+    "raw_time_step": 1,
+    "train": {
+      "count": 322958,
+      "t_min": 0,
+      "t_max": 2774
+    },
+    "valid": {
+      "count": 69224,
+      "t_min": 2775,
+      "t_max": 3453
+    },
+    "test": {
+      "count": 69147,
+      "t_min": 3454,
+      "t_max": 4016
+    },
+    "hashes": {
+      "train.txt": "54f82c6d8c71",
+      "valid.txt": "d8cd0e94747f",
+      "test.txt": "70591a58f7c1",
+      "entity2id.json": "50529c68e783",
+      "relation2id.json": "4b6552490978"
+    }
+  },
+  "full_raw_100pct": {
+    "retained_edges_start": 392182,
+    "retention_pct": 100.0,
+    "count": 69147,
+    "mrr": 0.4756,
+    "hits@1": 0.368,
+    "hits@3": 0.5338,
+    "hits@10": 0.6807,
+    "hits@20": 0.7465,
+    "p95_us": 2923.8
+  },
+  "lsm_lossless_natural": {
+    "raw_edges": 392182,
+    "natural_compacted_sr_edges": 144600,
+    "active_sr_edges_start": 144600,
+    "effective_size_pct_of_raw": 36.9,
+    "count": 69147,
+    "mrr": 0.4756,
+    "hits@1": 0.368,
+    "hits@3": 0.5338,
+    "hits@10": 0.6807,
+    "hits@20": 0.7465,
+    "p95_us": 386.8
+  },
+  "by_budget": {
+    "5%": {
+      "random_drop": {
+        "retained_edges_start": 19609,
+        "retention_pct": 5.0,
+        "count": 69147,
+        "mrr": 0.4656,
+        "hits@1": 0.3631,
+        "hits@3": 0.5237,
+        "hits@10": 0.6592,
+        "hits@20": 0.7187,
+        "p95_us": 380.2
+      },
+      "sliding_window": {
+        "retained_edges_start": 19609,
+        "retention_pct": 5.0,
+        "count": 69147,
+        "mrr": 0.4685,
+        "hits@1": 0.3653,
+        "hits@3": 0.5266,
+        "hits@10": 0.6637,
+        "hits@20": 0.7228,
+        "p95_us": 362.9
+      },
+      "lsm_compaction": {
+        "raw_edges": 392182,
+        "natural_compacted_sr_edges": 144600,
+        "active_sr_edges_start": 19609,
+        "effective_size_pct_of_raw": 5.0,
+        "count": 69147,
+        "mrr": 0.4721,
+        "hits@1": 0.3665,
+        "hits@3": 0.5306,
+        "hits@10": 0.6725,
+        "hits@20": 0.7348,
+        "p95_us": 141.8
+      }
+    },
+    "10%": {
+      "random_drop": {
+        "retained_edges_start": 39218,
+        "retention_pct": 10.0,
+        "count": 69147,
+        "mrr": 0.4678,
+        "hits@1": 0.3642,
+        "hits@3": 0.5256,
+        "hits@10": 0.6644,
+        "hits@20": 0.725,
+        "p95_us": 514.4
+      },
+      "sliding_window": {
+        "retained_edges_start": 39218,
+        "retention_pct": 10.0,
+        "count": 69147,
+        "mrr": 0.4704,
+        "hits@1": 0.3659,
+        "hits@3": 0.5287,
+        "hits@10": 0.6684,
+        "hits@20": 0.7294,
+        "p95_us": 482.5
+      },
+      "lsm_compaction": {
+        "raw_edges": 392182,
+        "natural_compacted_sr_edges": 144600,
+        "active_sr_edges_start": 39218,
+        "effective_size_pct_of_raw": 10.0,
+        "count": 69147,
+        "mrr": 0.4743,
+        "hits@1": 0.3675,
+        "hits@3": 0.5328,
+        "hits@10": 0.6778,
+        "hits@20": 0.7418,
+        "p95_us": 247.5
+      }
+    },
+    "20%": {
+      "random_drop": {
+        "retained_edges_start": 78436,
+        "retention_pct": 20.0,
+        "count": 69147,
+        "mrr": 0.4699,
+        "hits@1": 0.3651,
+        "hits@3": 0.5279,
+        "hits@10": 0.6692,
+        "hits@20": 0.7318,
+        "p95_us": 812.2
+      },
+      "sliding_window": {
+        "retained_edges_start": 78436,
+        "retention_pct": 20.0,
+        "count": 69147,
+        "mrr": 0.4727,
+        "hits@1": 0.3668,
+        "hits@3": 0.5312,
+        "hits@10": 0.6739,
+        "hits@20": 0.7365,
+        "p95_us": 712.5
+      },
+      "lsm_compaction": {
+        "raw_edges": 392182,
+        "natural_compacted_sr_edges": 144600,
+        "active_sr_edges_start": 78436,
+        "effective_size_pct_of_raw": 20.0,
+        "count": 69147,
+        "mrr": 0.4755,
+        "hits@1": 0.3679,
+        "hits@3": 0.5339,
+        "hits@10": 0.6806,
+        "hits@20": 0.7464,
+        "p95_us": 386.1
+      }
+    },
+    "30%": {
+      "random_drop": {
+        "retained_edges_start": 117654,
+        "retention_pct": 30.0,
+        "count": 69147,
+        "mrr": 0.471,
+        "hits@1": 0.3655,
+        "hits@3": 0.5291,
+        "hits@10": 0.672,
+        "hits@20": 0.7357,
+        "p95_us": 1030.4
+      },
+      "sliding_window": {
+        "retained_edges_start": 117654,
+        "retention_pct": 30.0,
+        "count": 69147,
+        "mrr": 0.4736,
+        "hits@1": 0.3672,
+        "hits@3": 0.5322,
+        "hits@10": 0.6763,
+        "hits@20": 0.74,
+        "p95_us": 959.3
+      },
+      "lsm_compaction": {
+        "raw_edges": 392182,
+        "natural_compacted_sr_edges": 144600,
+        "active_sr_edges_start": 117654,
+        "effective_size_pct_of_raw": 30.0,
+        "count": 69147,
+        "mrr": 0.4756,
+        "hits@1": 0.368,
+        "hits@3": 0.5338,
+        "hits@10": 0.6806,
+        "hits@20": 0.7465,
+        "p95_us": 382.9
+      }
+    },
+    "50%": {
+      "random_drop": {
+        "retained_edges_start": 196091,
+        "retention_pct": 50.0,
+        "count": 69147,
+        "mrr": 0.4727,
+        "hits@1": 0.3662,
+        "hits@3": 0.5312,
+        "hits@10": 0.6755,
+        "hits@20": 0.7404,
+        "p95_us": 1459.0
+      },
+      "sliding_window": {
+        "retained_edges_start": 196091,
+        "retention_pct": 50.0,
+        "count": 69147,
+        "mrr": 0.4747,
+        "hits@1": 0.3676,
+        "hits@3": 0.5331,
+        "hits@10": 0.6787,
+        "hits@20": 0.7433,
+        "p95_us": 1418.4
+      },
+      "lsm_compaction": {
+        "raw_edges": 392182,
+        "natural_compacted_sr_edges": 144600,
+        "active_sr_edges_start": 144600,
+        "effective_size_pct_of_raw": 36.9,
+        "count": 69147,
+        "mrr": 0.4756,
+        "hits@1": 0.368,
+        "hits@3": 0.5338,
+        "hits@10": 0.6807,
+        "hits@20": 0.7465,
+        "p95_us": 400.6
+      }
+    }
+  },
+  "wall_sec": 213.64
+}

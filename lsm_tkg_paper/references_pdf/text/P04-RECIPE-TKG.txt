@@ -1,0 +1,1915 @@
+
+===== PDF PAGE 1 =====
+Proceedings of the 19th Conference of the European Chapter of the Association for Computational Linguistics
+V olume 1: Long Papers, pages 1943–1965
+March 24-29, 2026 ©2026 Association for Computational Linguistics
+RECIPE-TKG: From Sparse History to Structured Reasoning for
+LLM-based Temporal Knowledge Graph Completion
+Ömer Faruk Akgül1* Feiyu Zhu1* Yuxin Yang1 Rajgopal Kannan2 Viktor Prasanna1
+1University of Southern California
+2DEVCOM Army Research Office
+{akgul, feiyuzhu, yyang393, prasanna}@usc.edu,rajgopal.kannan.civ@army.mil
+Abstract
+Temporal Knowledge Graphs (TKGs) repre-
+sent dynamic facts as timestamped relations
+between entities. While Large Language Mod-
+els (LLMs) show promise for TKG comple-
+tion, current approaches typically apply generic
+pipelines (neighborhood sampling, supervised
+fine-tuning, uncalibrated inference) without
+task-specific adaptation to temporal relational
+reasoning. Through systematic analysis under
+unified evaluation, we reveal three key failure
+modes: (1) retrieval strategies miss multi-hop
+dependencies when target entities are not di-
+rectly observed in history, (2) standard fine-
+tuning reinforces memorization over relational
+generalization, and (3) uncalibrated genera-
+tion produces contextually implausible enti-
+ties. We present RECIPE-TKG, a parameter-
+efficient framework that addresses each limi-
+tation through principled, task-specific design:
+rule-based multi-hop sampling for structural
+grounding, contrastive fine-tuning to shape re-
+lational compatibility, and test-time semantic
+filtering for contextual alignment. Experiments
+on four benchmarks show that RECIPE-TKG
+outperforms prior LLM-based methods across
+input regimes, achieving up to 22.4% relative
+improvement in Hits@10, with particularly
+strong gains when historical evidence is sparse
+or indirect.
+1 Introduction
+Temporal Knowledge Graphs (TKGs) are
+widely used to represent dynamic, real-
+world knowledge across domains such as
+news (Boschee et al., 2015; Leetaru and Schrodt,
+2013), biomedicine (Chaturvedi, 2024), and
+finance (Dukkipati et al., 2025). They capture
+facts as time-stamped relational tuples ( subject,
+relation, object, timestamp), modeling how
+*Equal contribution.
+The code is available at github/farukakgul/Recipe-TKG.
+Distribution Statement A: Approved for public release.
+Distribution is unlimited.
+Figure 1: Example of LLM-based TKG reasoning.
+Pipelines relying on one-hop context tend to prefer lo-
+cally frequent or lexically similar entities, yielding off-
+context outputs. RECIPE-TKG augments history with
+structurally and temporally richer facts and applies se-
+mantic checking, producing more plausible predictions.
+interactions evolve over time (Tresp et al., 2015).
+A core task in this setting is TKG completion,
+which involves predicting missing or future links
+based on observed temporal interactions. This
+task requires reasoning over both relational and
+temporal structure, with downstream applications
+in forecasting and decision support (Trivedi et al.,
+2017; Jin et al., 2020).
+The rise of Large Language Models (LLMs)
+has sparked interest in using pretrained genera-
+tive models for TKG completion, driven by their
+generalization capability and emergent reasoning
+skills (Liao et al., 2024; Lee et al., 2023). While
+LLM reasoning is often benchmarked on math or
+logic-based tasks (Lewkowycz et al., 2022; Wang
+et al., 2025; Akgül et al., 2025), TKG completion
+provides a complementary testbed that emphasizes
+two challenges: (1) integrating temporal and struc-
+tural signals beyond one-hop evidence, and (2) gen-
+eralizing when history issparseor the answer is
+1943
+
+===== PDF PAGE 2 =====
+non-historical(absent from retrieved context and
+typically reachable only via multi-hop paths).
+Recent prompting-based and fine-tuned LLM
+methods (Lee et al., 2023; Liao et al., 2024; Luo
+et al., 2024; Xia et al., 2024a) report promising re-
+sults. However,these approaches typically adapt
+LLMs through generic pipelinesborrowed from
+other domains: shallow neighborhood sampling for
+context retrieval, standard supervised fine-tuning
+objectives, and uncalibrated inference at test time.
+This overlooks the unique characteristics of tem-
+poral relational reasoning, where answers often re-
+quire multi-hop inference over time-evolving struc-
+ture rather than surface pattern matching. As illus-
+trated in Figure 1, models frequently favor entities
+that are lexically similar or locally frequent in the
+input even when the graph structure supports better
+completions.
+Under a unified evaluation (Section 2), our
+analysis reveals three recurrent limitations.(1)
+Shallow retrievalmisses multi-hop, time-aligned
+evidence, which is crucial when the gold entity is
+not observed in history. (2)Standard fine-tuning
+primarily rewards token correctness and reinforces
+memorization rather than relational compatibility,
+with sharp drops on queries that require generaliza-
+tion beyond observed patterns. (3)Uncalibrated in-
+ferenceproduces contextually implausible entities,
+often deviating from history without improving ac-
+curacy. These limitations indicate that task-specific
+design is necessary for effective LLM-based TKG
+completion.
+We present RECIPE-TKG, a parameter-
+efficient framework that addresses each limi-
+tation with a principled, stage-wise design.(1)
+Rule-Based Multi-Hop (RBMH) samplingen-
+riches the retrieved history with structurally di-
+verse, temporally aligned facts to improve multi-
+hop reachability. (2)Contrastive Fine-Tuning
+(CFT)augments next-token prediction with a rela-
+tional compatibility objective over LoRA adapters,
+encouraging discrimination among plausible can-
+didates rather than memorization of token patterns.
+(3)Test-time semantic filteringverifies contex-
+tual alignment during inference and refines low-
+alignment outputs, reducing off-context predictions
+without additional training.
+Across four benchmarks, RECIPE-TKG im-
+proves accuracy and plausibility, with especially
+strong gains in short-history and non-historical set-
+tings, and achieves up to22.4%relative improve-
+ment in Hits@10 over prior LLM-based methods.
+Contributions.
+• We standardize evaluation to separate the ef-
+fects of sampling, training, and inference, clar-
+ifying where reported gains originate.
+• We provide a systematic characterization of
+failure modes in LLM-based TKG completion,
+centered on retrieval depth, supervision signal,
+and inference calibration.
+• We introduceRECIPE-TKG, a task-specific,
+parameter-efficient framework whose stages
+directly target these limitations, yielding
+consistent gains across datasets and input
+regimes.
+2 Unified Analysis of Failure Modes in
+LLM-based TKG Completion
+Despite recent progress, LLMs adapted to TKG
+completion often default to surface patterns and
+fail when structural or temporal cues are indirect
+or require multi-hop reasoning. To guide design
+choices, we conduct a controlled re-evaluation of
+recent approaches (Lee et al., 2023; Liao et al.,
+2024) under a unified setup.
+2.1 Grounding Predictions in Historical
+Context
+Definition 2.1
+A query’s history issparsewhen the retrieved
+context contains few and/or low-diversity facts.
+A prediction isnon-historicalif the gold entity
+does not appear in the retrieved history prior
+to the query time. The notions overlap but are
+not identical.
+Figure 2(a–c) provides three empirical facts that
+drive our design.(1) History length matters:
+Hits@10 is below 0.3 with only one retrieved fact
+and exceeds 0.5 with 20–50 facts, and this trend
+holds for both ICL and SFT (Fig. 2a).(2) Shallow
+sampling insufficient:over 25% of targets require
+multi-hop reachability and about 4% are unreach-
+able with shallow sampling (Fig. 2b), indicating
+that merely adding more one-hop facts is insuffi-
+cient.(3) Non-historical collapse:while LLMs
+achieve 80–83% Hits@10 on historical cases, accu-
+racy falls below 5% when the gold entity is unseen
+in history (Fig. 2c), revealing a reliance on lexical
+overlap and pattern recall.
+Taken together, these results point todepth and
+temporal alignment in history sampling, rather than
+1944
+
+===== PDF PAGE 3 =====
+Figure 2:Failures under short history and non-historical answers.Dataset: ICEWS14. Model: LLaMA-2-7B.
+(a) Hits@10 vs. number of retrieved facts (history length): longer histories support better reasoning. (b) Share of
+queries by minimum hop distance from subject to gold entity: over 25% require multi-hop reachability. (c) Hits@10
+by historical (gold seen in retrieved history) vs. non-historical (gold unseen) splits for ICL and SFT, showing a sharp
+drop in the latter.
+longer but shallow context, as the primary driver
+of accuracy. They motivate a mitigation that (i)
+recovers multi-hop, time-aligned evidence and (ii)
+trains forrelational compatibilitybeyond memo-
+rized associations. We realize this in Section 5 via
+multi-hop, graph-aware history sampling and CFT
+that encourages such compatibility.
+2.2 Limitations of Supervised Fine-Tuning
+Table 1: Re-evaluation of ICL and SFT using consistent
+decoding and evaluation. Gains largely stem from eval-
+uation setup and history sampling; the marginal effect
+of SFT is smaller under a unified setup.
+Method Hits@1Hits@3Hits@10
+Reported in GenTKG
+ICL (naive sampling + basic eval) 0.258 0.430 0.510
++ Fine-Tuning (TLR sampling + eval) 0.369 0.480 0.535
+Re-evaluated under consistent setup
+ICL (naive sampling) + GenTKG eval 0.344 0.464 0.523
+ICL (TLR sampling) + GenTKG eval 0.351 0.473 0.527
+SFT (TLR sampling) + GenTKG eval 0.364 0.476 0.532
+Supervised fine-tuning (SFT) is widely used to
+adapt LLMs to TKG tasks, and prior work such
+as GenTKG (Liao et al., 2024) reports notable im-
+provements over prompting-based strategies (Lee
+et al., 2023). However, our re-evaluation under
+controlled conditions shows that much of this im-
+provement originates not from fine-tuning itself,
+but from differences in sampling strategies and
+evaluation setups.
+Evaluation Frameworks Explain Much of the
+Gap.LLMs produce open-ended text that re-
+quires careful postprocessing to extract valid entity
+predictions. While Lee et al. (2023) uses a basic
+evaluation setup, GenTKG applies a more refined
+pipeline with canonicalization and output filtering,
+making direct comparisons misleading.
+To disentangle these effects, we re-evaluate
+prompting-based strategies and fine-tuned models
+with different sampling and evaluation pipelines
+under a unified framework. We compare naive sam-
+pling used in Lee et al. (2023) and TLR sampling
+(Liao et al., 2024), and two evaluation settings (ba-
+sic eval and GenTKG eval (Liao et al., 2024)). As
+shown in Table 1, replacing the evaluation code
+alone increases Hits@1 from 25.8% to 34.4%. TLR
+sampling provides a modest improvement (35.1%)
+compared to one-hop sampling, while fine-tuning
+adds only a small additional gain (36.4%). This
+suggests that a large portion of the reported gain
+stems from implementation choices, not from the
+model’s improved reasoning capabilities.
+Fine-tuning alone does not fix generalization.
+As established in Section 2.1, both ICL and fine-
+tuned models struggle with non-historical predic-
+tions, where the correct answer does not appear in
+the retrieved history. These failures persist across
+a range of input sizes and are especially severe
+when the gold entity requires multi-hop reason-
+ing, which is not supported by current sampling
+methods. Fine-tuning improves memorization of
+patterns seen during training but does not provide
+the relational inductive bias needed to reason about
+unseen or indirectly connected entities.
+Motivating contrastive fine-tuning.We there-
+fore supplement next-token prediction with a con-
+trastive objective that explicitly separates plausible
+from implausible candidates conditioned on rela-
+tions, encouraging compatibility-driven discrimina-
+tion under sparse or indirect evidence (Section 5).
+1945
+
+===== PDF PAGE 4 =====
+3 Related Work
+Embedding-based Methods.Traditional TKG
+completion methods learn entity and relation em-
+beddings in continuous spaces. RE-NET (Jin et al.,
+2020) applies R-GCN (Schlichtkrull et al., 2018)
+for message passing within snapshots, then aggre-
+gates across time. RE-GCN (Li et al., 2021) ex-
+tends this with relational graph convolutions over
+temporal snapshots. xERTE (Han et al., 2020) com-
+bines subgraph sampling with attention-based path
+reasoning for explainability. TANGO (Han et al.,
+2021) models continuous-time dynamics via neural
+ODEs, while TimeTraveler (Sun et al., 2021) uses
+reinforcement learning to explore multi-hop tem-
+poral paths. These methods require task-specific
+architectural engineering and struggle with cross-
+dataset generalization.
+Rule-based Methods.TLogic (Liu et al., 2022)
+learns temporal logical rules through random walks
+and applies them for link forecasting. While effec-
+tive on datasets with repetitive patterns and fine
+temporal granularity (e.g., GDELT), rule-based ap-
+proaches rely on symbolic pattern mining and may
+not capture complex, context-dependent relation-
+ships.
+LLM-based Methods.Recent work leverages
+pretrained language models for TKG comple-
+tion. ICL (Lee et al., 2023) applies in-context
+learning by formatting historical facts as text
+prompts. GenTKG (Liao et al., 2024) introduces
+rule-based sampling (TLR) and parameter-efficient
+fine-tuning with LoRA. PPT (Xu et al., 2023)
+uses masked token prediction with natural lan-
+guage prompts. CoH (Xia et al., 2024b) explores
+high-order histories through step-by-step reasoning
+chains. HFL (Xu et al., 2025) samples facts from
+different temporal periods to capture relational as-
+sociations. However, these methods typically rely
+on shallow one-hop retrieval, standard supervised
+fine-tuning that encourages memorization, and un-
+calibrated generation.
+4 Preliminaries
+Problem Formulation.A Temporal Knowledge
+Graph is a collection of time-stamped facts repre-
+sented as quadruples (s,p,o,t) , wheres ando are
+subject and object entities,p is a relation, andt de-
+notes the timestamp of the event. Formally, a TKG
+is denoted asG= (V,R,E,T) , whereV is the set
+of entities,R the relations,E the event facts, andT
+the time indices. Each time step t defines a histori-
+cal snapshotGt⊆E. The forecasting task involves
+predicting a missing entity in a future quadruple.
+Given a query of the form (s,p,?,t) or (?,p,o,t)
+and a set of historical snapshots {G1,...,Gt−1},
+the model must return the most plausible entity that
+completes the query at timet.
+Low-Rank Adaptation (LoRA)To reduce
+the number of trainable parameters, we adopt
+LoRA (Hu et al., 2022), which re-parameterizes
+the weight update as
+ˆh(x) =W 0x+ABx,(1)
+whereW 0 is a frozen pretrained weight andA,B
+are trainable low-rank matrices.
+5 Method
+In this section, we present RECIPE-TKG, a three-
+stage LLM-based lightweight (see Appendix B)
+framework for temporal knowledge forecasting.
+The complete framework is illustrated in Figure 3.
+5.1 RBMH: Rule-Based Multi-Hop History
+Sampling
+The first stage of RECIPE-TKG focuses on retriev-
+ing a compact yet informative history from the
+temporal knowledge graphG. For a given query
+(sq,pq,?,T) , we aim to retrieve historical facts
+{(s,p,o,t)∈G|t<T}that are temporally valid
+and structurally relevant. Our sampling process
+combines rule-based retrieval with context-guided
+expansion to provide richer support for reasoning,
+particularly in sparse or non-historical settings.
+Stage 1: Temporal Logical Rule-based Sam-
+pling.We begin by retrieving subject-aligned 1-
+hop facts using a rule-based procedure adapted
+from TLR (Liao et al., 2024), which learns re-
+lational rules of the form pq ⇐ {pb1,...,pbk}
+through 1-step temporal random walks, capturing
+event regularities. We retrieve historical quadruples
+(s,p,o,t) such thats=s q andp appears in the rule
+body for the query relationpq. See Appendix A for
+the details.
+However, this 1-hop retrieval cannot reach facts
+involving semantically relevant but structurally dis-
+tant entities. Due to the fixed number of learned
+rules, this stage often retrieves fewer than N
+quadruples, the maximum that can fit into the LLM
+context size. This motivates a second stage to ex-
+pand context with more diverse and informative
+facts.
+1946
+
+===== PDF PAGE 5 =====
+History Sampling
+Contrastive Learning
+Test-time Filtering
+Important Neighbors
+Temporal Logical Rule-based sampling
+Context-Guided Expansion SamplingScoring and Sampling
+Sampled Subgraph
+Positive and Negative Pairs Construction
+Sentence Encoder
+Tokenizer
+Anchorpositivenegative
+Relation Classification
+Embedder
+Attention AggregatorEntity EncoderEmbedding Pool
+# ContrastiveGroups×
+Test datapoint
+Sentence Formulation
+Semantic FilteringIf Satisfied
+If NOT Satisfied
+×𝟏𝟎
+Loss Formulation
+Train
+CE Loss
+Contrastive Loss
+LoRA
+×	(𝟏−𝛂)×	𝛂
+Top10 Entities
+PushPullAnchorPositiveNegative
+sr
+TQuery
+Sampled History
+Prompt
+Training datapoint
+QuerySampled History
+Prompt
+Rule Chains
+Attempt CounterIf Below Threshold
+Statistical GeneratorIf Above Threshold
+Proposed EntityLLMEmbedder
+LLMEmbedder
+TKG Pool
+Contrastive Groups
+Figure 3:Overview of RECIPE-TKG.RECIPE-TKG follows a three-stage framework: (1)History Sampling,
+which retrieves query-relevant facts via a two-phase strategy combining rule-based retrieval and context-guided
+expansion; (2)Contrastive Learning, which jointly optimizes entity embeddings using contrastive and cross-
+entropy losses. Positive/negative pairs are sampled from the subgraph, and embeddings are generated via a learnable
+encoder; (3)Test-time Filtering, where predicted entities are iteratively verified by a semantic filter. Unsatisfactory
+outputs are refined using a statistical generator until confident predictions are obtained.
+Stage 2: Context-guided Multi-hop Expansion
+Next, we expand the retrieved context with multi-
+hop facts sampled from G. The candidate pool
+includes any quadruples not retrieved in Stage 1
+whose subjects differ fromsq.
+This stage is designed to support multi-hop
+reasoning by identifying facts that may not
+directly connect to the query subject but are
+structurally and semantically relevant. For
+instance, given a query (Biden,meets,?,2024) ,
+Stage 1 may retrieve 1-hop facts like
+(Biden,calls,Blinken,2024-01-15) . Stage 2
+can then sample structurally relevant 2-hop paths
+such as (Blinken,visits,Zelensky,2024-01-18) ,
+enabling the model to inferZelenskyas a plausible
+answer despite not being directly connected to
+Biden in the immediate history. This addresses the
+multi-hop dependency gap identified in Figure 2(b),
+where over 25% of queries require such indirect
+reasoning paths.
+Each candidate (s,p,o,t) is assigned a compos-
+ite weight:
+w=w n·wf·(wt +wc +wcp),(2)
+where wn downweights unreachable or distant
+nodes,wf penalizes high-frequency triples,wt pri-
+oritizes temporal recency,wc favors co-occurrence
+with the query subject or relation, and wcp rein-
+forces connectivity with the initial TLR context.
+Sensitivity analysis (Appendix A.2, Table 7) shows
+this design is robust to hyperparameter variations
+(std<0.003across metrics).
+To sample from candidate pool, We first select
+the top 10×Mcandidates by score to form a re-
+duced pool, whereM is the remaining context win-
+dow budget after Stage 1. From this pool, we sam-
+pleM quadruples with probabilities proportional to
+their weights. This soft filtering strategy preserves
+diversity while prioritizing high-quality candidates,
+avoiding over-reliance on only the highest-scoring
+facts. Our two-stage RBMH sampling method sup-
+ports reasoning beyond immediate neighbors and
+avoids overfitting to shallow or overly common
+facts. The overall design motivation, formal defini-
+tions, hyperparameters and algorithms are provided
+in Appendix A.2.
+5.2 Contrastive Fine-Tuning for Structured
+Reasoning
+To improve generalization beyond memorized en-
+tity associations, we introduce a contrastive fine-
+tuning objective that supplements the standard next-
+token prediction loss, helping to disambiguate plau-
+sible from implausible predictions, especially when
+historical context is sparse or indirect.
+Relation-Guided Contrastive Pair Construction.
+Our design is guided by the international relations
+principle,The enemy of my enemy is my friend,
+which reflects relational patterns common in geopo-
+litical TKGs and motivates how we position enti-
+1947
+
+===== PDF PAGE 6 =====
+ties in embedding space. Inspired by this structure,
+we first categorize relations intopositive,nega-
+tive, andneutraltypes using GPT-4o, minimizing
+the inclusion of neutral cases (see Appendix C.1).
+Given a sampled subgraph (Figure 3), we treat each
+unique entity as an anchor and examine its 1-hop
+neighbors. A neighbor is assigned as apositive
+sample if it connects via a positive relation, or a
+negativesample if it connects via a negative rela-
+tion. If both types of edges exist, the neighbor is
+excluded to avoid contradiction. Neutral relations
+are ignored. This process forms contrastive groups
+that are used to calculate the contrastive loss.
+Entity Embedding Encoding.Since an entity
+typically spans multiple tokens, we adopt a multi-
+stage process to compute its representation. First,
+the entity string is tokenized. Each resulting token
+is then passed through the model’s embedding layer
+(embedder), which produces an embedding vector.
+These token embeddings{h1,h 2,...,hk}are sub-
+sequently aggregated into a single entity-level em-
+beddingeusing a trainableattention aggregator.
+The final embedding is a weighted sum:
+e=
+k∑
+j=1
+λjhj,(3)
+whereλj are attention weights satisfying∑
+jλj =
+1. Both the embedding layer and the aggregator
+are learnable modules, jointly optimized during
+fine-tuning.
+Training Objective.The overall loss function is
+defined as:
+L=α·Lcontrastive + (1−α)·Lce(o,op),(4)
+whereLce denotes the cross-entropy loss between
+the predicted token op and the ground truth o,
+Lcontrastive represents the contrastive loss, andα∈
+[0,1]is a balancing hyperparameter.
+The contrastive loss is formulated as:
+Lcontrastive = 1
+Nc
+Nc∑
+i=1
+max
+(
+0,
+∥ai−posi∥2−∥ai−negi∥2 +m
+)
+(5)
+whereNc is the number of contrastive groups,
+andai denotes the embedding of the anchor entity.
+For each group,posi is the hardest positive, defined
+as the farthest positive entity from the anchor in the
+embedding space, whilenegi is the closest negative.
+This formulation emphasizes challenging examples
+and enforces a marginm to improve the separation
+between positive and negative pairs.
+This training objective encourages the model
+to pull the most distant positive samples closer to
+the anchor and push the nearest negatives farther
+away. This dynamic adjustment refines the seman-
+tic structure of the latent space, enabling better
+entity discrimination and improving downstream
+reasoning performance. More details can be found
+at Appendix C.
+5.3 Similarity-Based Test-Time Filtering
+Recent work shows that language models can im-
+prove inference without parameter updates by using
+lightweight test-time strategies (Snell et al., 2024;
+Ji et al., 2025). Building on this idea, we intro-
+duce a semantic similarity-based filtering method
+to reduce hallucinations by removing predictions
+misaligned with the input context.
+Our filtering approach is motivated by two em-
+pirical observations:
+1. Models often generate non-historical entities
+that have low semantic alignment with the
+input context, especially in sparse settings de-
+spite higher similarity scores correlating with
+correctness (Figure 4).
+2. In many cases, the ground truth entity already
+appears in the historical context H, yet the
+model produces a non-historical prediction
+that yields negligible gain in accuracy.
+These patterns suggest that enforcing semantic
+consistency and reconsidering salient entities from
+the input can correct many low-quality predictions.
+Rather than rejecting or reranking predictions with
+fixed rules, we apply an adaptive refinement strat-
+egy grounded in semantic similarity.
+Semantic Consistency Verification.We embed
+the generated predictionp and the input contextc
+using a sentence transformer model to compute a
+similarity score:
+ϕ(p,c) =cos-sim(E(p),E(c))(6)
+E(x) =SentenceTransformer(x)∈Rd (7)
+where E(·)denotes the output vector of a pre-
+trained transformer model. We use this similarity
+as a proxy for contextual alignment. A predic-
+tion is accepted if its similarity score exceeds a
+1948
+
+===== PDF PAGE 7 =====
+Figure 4: Distribution of semantic similarity values for
+correctly and incorrectly classified samples to the input
+context.
+learned thresholdτ, or if it already appears in the
+retrieved historyH. Otherwise, we regenerate until
+a satisfactory prediction is found, or fall back to
+history-aware scoring.
+This process is formalized as:
+p′=
+
+
+
+pifp∈Horϕ(p,c)≥τ
+regenerate(p)ifϕ(p,c)<τ
+arg maxh∈Hψ(h)afterkattempts
+(8)
+Figure 3 illustrates how filtering interacts with
+the generation process to improve robustness.
+Historical Relevance Fallback.If repeated gen-
+erations yield unsatisfactory predictions, we fall
+back to the historical candidates H. Each candi-
+dateh∈His scored by:
+ψ(h) =β·f(h) + (1−β)·r(h)(9)
+wheref(h) is the frequency ofh in the input his-
+tory andr(h) captures recency. This mechanism
+biases the selection toward historically grounded
+entities when semantic alignment fails.
+Threshold Selection.The threshold τis opti-
+mized to best separate correct and incorrect pre-
+dictions based on empirical distributions ofϕ(p,c).
+We describe the optimization objective and quanti-
+tative justification in Appendix D, along with im-
+plementation details and discuss its generalizability
+in Appendix E.
+6 Experiments
+6.1 Experimental Setup
+Proposed method.We refer to our full method as
+RECIPE-TKG, which combines rule-based multi-
+hop history sampling (RBMH Sampling), con-
+trastive fine-tuning denoted asCFT, andTest-time
+Filtering.
+Language Models.Our primary experiments are
+conducted on LLaMA-2-7B (Touvron et al., 2023),
+a widely used open-source model in LLM-based
+TKG completion research (Liao et al., 2024; Luo
+et al., 2024). To ensure modern relevance, we also
+evaluate LLaMA-3-8B (Meta AI, 2024). Prompts
+and implementation details are provided in Ap-
+pendix C.2 and C.4
+Datasets.We evaluate RECIPE-TKG on four
+commonly adopted benchmark datasets: ICEWS14
+and ICEWS18, both derived from the ICEWS
+project (Boschee et al., 2015), GDELT (Leetaru
+and Schrodt, 2013), and Y AGO (Mahdisoltani et al.,
+2013). Detailed dataset statistics are provided in
+Appendix G.
+Evaluation Metrics.We choose temporal-aware
+filtered Hits@1/3/10 as our evaluation metrics, fol-
+lowing prior work (Gastinger et al., 2023).
+Baselines.We compare RECIPE-TKG against
+three categories of methods.Embedding-based
+methodsinclude RE-NET (Jin et al., 2020), RE-
+GCN (Li et al., 2021), xERTE (Han et al., 2020),
+TANGO (Han et al., 2021), and TimeTraveler (Sun
+et al., 2021).Rule-based methodincludes
+TLogic (Liu et al., 2022).LLM-based methodsin-
+clude ICL (Lee et al., 2023), GenTKG (Liao et al.,
+2024), PPT (Xu et al., 2023), CoH (Xia et al.,
+2024b), and HFL (Xu et al., 2025). Additional
+information about baselines are in Appendix F.
+6.2 Main Results
+Results in Table 2 show that RECIPE-TKG con-
+sistently performs well across four benchmarks,
+surpassing both embedding-based and LLM-based
+baselines on nearly all evaluation metrics. On
+ICEWS14 and YAGO, RECIPE-TKG establishes
+new state-of-the-art results among LLM-based
+methods, achieving up to22.4%relative improve-
+ment in Hits@10. On ICEWS18, it exceeds the
+best LLM-based baseline on all three metrics
+and is competitive with RE-GCN, the strongest
+embedding-based model.
+For GDELT, which is known to be noisy and
+dominated by repetitive event patterns (Trivedi
+et al., 2017; Li et al., 2021) with fine-grained 15-
+minute timestamps that favor symbolic rule chain-
+ing, frequent rules can be mined reliably and sim-
+ple chains often suffice, explaining TLogic’s ad-
+vantage (Liu et al., 2022); nevertheless, RECIPE-
+TKG attains the highest Hits@10 (0.327) among
+1949
+
+===== PDF PAGE 8 =====
+Table 2:Temporal link prediction results on temporal-aware filtered Hits@1/3/10.LLM-based models are
+implemented based on LLaMA2-7B. Best results for each metric are highlighted inbold, and the best results among
+LLM-based models are underlined. The last row shows the relative improvement (∆ ) of RECIPE-TKG over the
+best-performing LLM-based baseline.
+Datasets ICEWS14 ICEWS18 GDELT YAGO
+Models Hits@1Hits@3Hits@10Hits@1Hits@3Hits@10Hits@1Hits@3Hits@10Hits@1Hits@3Hits@10
+Embedding-based
+RE-NET (Jin et al., 2020) 0.260 0.401 0.548 0.165 0.297 0.4470.1170.202 0.333 - - -
+RE-GCN (Li et al., 2021) 0.313 0.473 0.626 0.223 0.3670.5250.084 0.171 0.299 0.468 0.607 0.729
+xERTE (Han et al., 2020) 0.330 0.454 0.570 0.209 0.335 0.462 0.085 0.159 0.265 0.561 0.726 0.789
+TANGO (Han et al., 2021) 0.272 0.408 0.550 0.191 0.318 0.462 0.094 0.189 0.322 0.566 0.651 0.718
+Timetraveler (Sun et al., 2021) 0.319 0.454 0.575 0.212 0.325 0.439 0.112 0.186 0.285 0.604 0.770 0.831
+Rule-based TLogic (Liu et al., 2022) 0.332 0.476 0.602 0.204 0.336 0.480 0.1130.212 0.3510.638 0.650 0.660
+LLM-based
+CoH (Xia et al., 2024b) 0.242 0.397 0.512 0.168 0.282 0.427 - - - - - -
+PPT (Xu et al., 2023) 0.289 0.425 0.570 0.169 0.306 0.454 - - - - - -
+HFL (Xu et al., 2025) 0.277 0.427 0.573 0.178 0.304 0.455 - - - - - -
+ICL (Lee et al., 2023) 0.344 0.464 0.523 0.164 0.302 0.382 0.090 0.172 0.242 0.738 0.807 0.823
+GenTKG (Liao et al., 2024) 0.364 0.476 0.532 0.200 0.329 0.395 0.0990.193 0.280 0.746 0.804 0.821
+RECIPE-TKG 0.393 0.526 0.651 0.2240.369 0.516 0.095 0.192 0.3270.8110.880 0.930
+∆ 8.0%10.5%22.4%12.0%12.2%13.4%-4.0%-0.5%16.8%8.7% 9.0% 13.0%
+Table 3:Ablation study on ICEWS14 with
+LLaMA2-7B.Comparison of training paradigms across
+different history sampling strategies. The bold results
+show the original combinations of components in prior
+works and our method.
+ICL SFT CFT
+H@1 H@3 H@10 H@1 H@3 H@10 H@1 H@3 H@10
+Lee et al. (2023)0.344 0.464 0.5230.360 0.469 0.530 0.363 0.479 0.529
+TLR (Liao et al., 2024) 0.351 0.473 0.5270.364 0.476 0.5320.367 0.476 0.532
+RBMH 0.364 0.500 0.572 0.389 0.519 0.5820.392 0.521 0.580
+LLM-based models and remains competitive on
+Hits@1 and Hits@3. On YAGO, where rela-
+tions are predominantly taxonomic rather than
+sentiment-oriented (see Appendix C.1, Figure 8),
+the contrastive learning component has limited
+applicability. Nevertheless, gains primarily stem
+from RBMH sampling and test-time filtering, and
+RECIPE-TKG achieves the strongest results among
+LLM-based methods (0.811/0.880/0.930), demon-
+strating the framework’s robustness across varying
+relation distributions. These results highlight the
+effectiveness of RECIPE-TKG and position LLM-
+based methods as strong candidates for foundation
+models in TKG completion.
+6.3 Ablation Study
+We conducted ablation studies to evaluate key com-
+ponents of our framework against prior works. We
+compare three sampling methods ( Lee et al. (2023),
+TLR (Liao et al., 2024), and ourRBMH Sampling)
+and three training paradigms (in-context learning,
+supervised fine-tuning, and contrastive fine-tuning)
+on ICEWS14 using LLaMA2-7B. As shown in Ta-
+ble 3, bold results indicate original combinations
+from prior works and RECIPE-TKG w/o filtering.
+The results show thatRBMH Samplingconsis-
+tently improves performance across all training
+Table 4: Effect of removing RECIPE-TKG components.
+SETTINGS Hits@1Hits@3Hits@10
+RECIPE-TKG w/o CFT 0.364 0.501 0.643
+RECIPE-TKG w/o RBMH Sampling 0.364 0.483 0.581
+RECIPE-TKG w/o Filtering 0.392 0.521 0.580
+RECIPE-TKG 0.393 0.526 0.651
+paradigms by retrieving structurally diverse and
+semantically relevant context. The retrieval compo-
+nent’s design is grounded in our systematic failure
+analysis (Section 2.1), where we identified that
+over 25% of answers require multi-hop paths (Fig-
+ure 2b). Importantly, this improvement is not due
+to over-tuning: hyperparameter sensitivity analysis
+(Appendix A.2, Table 7) shows RBMH is robust
+across parameter variations (std <0.003 across
+metrics), demonstrating that performance gains
+stem from principled structural design rather than
+careful hyperparameter optimization.
+WhileCFTperforms comparably to SFT with
+the same sampling strategy, it shows clear advan-
+tages when historical context is sparse. As dis-
+cussed in Appendix H, contrastive models generate
+predictions semantically closer to the ground truth,
+even when exact matches aren’t possible, promot-
+ing structure-aware generalization beyond surface-
+level accuracy, especially in sparse settings where
+lexical cues are insufficient.
+Table 4 provides additional insights into the
+effects of each of the three components, espe-
+ciallytest-time filtering. When comparing the CFT-
+RBMH setting with and withoutTest-time Filtering,
+we observe a substantial boost in Hits@10 from
+0.580 to 0.651, underscoring the effectiveness of
+our test-time refinement mechanism. Notably, com-
+biningtest-time filteringwithRBMH Samplingand
+1950
+
+===== PDF PAGE 9 =====
+Figure 5: Hits@10 grouped by number of historical
+facts. RECIPE-TKG consistently outperforms ICL and
+GenTKG across all history lengths, with particularly
+strong improvements when the input history is sparse.
+Test-time Filtering(RECIPE-TKG) yields the best
+performance across all metrics.
+6.4 Performance Gains Across Input Regimes
+To evaluate how historical input affects model per-
+formance, we group queries by the number of re-
+trieved facts and compare Hits@10 across meth-
+ods. These bins align with Figure 2(a), allowing
+direct comparison with prior failure patterns. As
+shown in Figure 5, RECIPE-TKG outperforms
+both ICL and GenTKG across all groups, with
+especially large gains in the low-history regime.
+Two key insights emerge. First, prior failures on
+short-history queries were not due to intrinsic dif-
+ficulty, but rather to shallow retrieval. Since all
+methods are evaluated on the same query set, the
+strong gains from RECIPE-TKG (reaching over
+60% Hits@10 for history length 0 to 2) indicate
+that even sparse queries can be completed accu-
+rately when provided with deeper, multi-hop con-
+text. This validates the effectiveness ofRBMH
+Samplingin recovering structurally and temporally
+relevant support. Second, RECIPE-TKG contin-
+ues to outperform baselines even with longer his-
+tories (10–50 facts), where other methods begin to
+plateau. This sustained advantage reflects the con-
+tributions ofCFTandTest-time Filtering, which
+improve generalization and reduce hallucinations.
+Overall, these results show that RECIPE-TKG not
+only addresses the limitations of shallow context
+but also improves reasoning and prediction quality
+across a wide range of query types.
+6.5 Cross-Model Generalization
+As shown in Table 5, LLaMA3-8B performs com-
+parably to LLaMA2-7B, supporting our choice of
+the latter for most experiments. Moreover, this
+Table 5: Comparison between LLaMA2-7B and
+LLaMA3-8Bon ICEWS14.
+Model LLaMA2-7B LLaMA3-8B
+hit@1hit@3hit@10hit@1hit@3hit@10
+ICL 0.344 0.464 0.523 0.351 0.484 0.578
+RECIPE-TKG 0.393 0.526 0.651 0.367 0.529 0.658
+choice of base model enables a fair comparison
+with prior work using fine-tuned models. Under
+both backbones, RECIPE-TKG consistently out-
+performs ICL, demonstrating its robustness and
+generalizability across different LLMs.
+6.6 Computational Efficiency
+RECIPE-TKG is designed to be parameter-efficient
+and computationally lightweight. We update only
+∼0.81%of LLaMA-2-7B parameters (≈54.3M out
+of 6.74B) through LoRA adapters and a lightweight
+attention aggregator. Rule mining completes in
+under 20 seconds per dataset on 15 CPU processes
+(see Appendix B, Table 8).
+Inference Efficiency and LLM Call Analysis.
+Table 6 quantifies the runtime impact of our test-
+time filtering mechanism. On 1,000 test samples,
+filtering increases inference time by 16.6%, which
+represents a favorable trade-off given the consistent
+7–10 percentage point improvements in Hits@10
+across datasets (Table 4, Appendix E), particularly
+in sparse-history regimes where filtering prevents
+contextually implausible hallucinations.
+Table 6: Inference time and LLM call overhead on 1,000
+samples.
+Setting Time (s) ∆%
+No filtering (1 call/query) 2316.48 -
+With filtering 2700.67 +16.60%
+7 Conclusion
+We introduced RECIPE-TKG, a framework for
+LLM-based temporal knowledge graph forecast-
+ing that combines multi-hop sampling, contrastive
+fine-tuning, and semantic filtering. It delivers con-
+sistent accuracy gains, especially under sparse or
+indirect evidence in practice. By aligning con-
+text with relational structure and refining inference,
+RECIPE-TKG improves reasoning without large-
+scale retraining, validating a modular, temporally
+grounded design overall.
+1951
+
+===== PDF PAGE 10 =====
+Limitations
+Although RECIPE-TKG adopts a structured three-
+stage framework, it is still built on clean, fully
+observed temporal knowledge graphs, which may
+not reflect real-world scenarios. The rule mining
+step requires offline learning before sampling, and
+must be repeated if the TKG changes. Moreover,
+the framework assumes full observability of histori-
+cal events, while in practice, such information may
+be incomplete or noisy. Future work may explore
+more robust designs that support dynamic updates
+and reasoning under partially observed histories.
+License and Ethics
+All datasets used in this study are publicly available
+and licensed for academic research. Specifically,
+ICEWS14, ICEWS18, GDELT, and YAGO have
+been widely adopted in prior work on temporal
+knowledge graphs. No personally identifiable in-
+formation (PII) or sensitive content is present in
+any of the datasets.
+We use LLaMA-2 and LLaMA-3 models un-
+der Meta’s official research license, and all model
+adaptations are conducted in compliance with their
+intended use for academic and non-commercial
+research. The training and evaluation procedures
+are entirely conducted on benchmark data, and no
+human subjects are involved.
+We adhere to the ethical guidelines set forth by
+the ACL Code of Ethics, including transparency,
+reproducibility, and the responsible use of language
+models. Our work poses minimal risk of harm
+and does not involve content generation, human
+annotation, or interaction with real users.
+Acknowledgements
+This work is supported by the DEVCOM Army Re-
+search Lab (ARL) under grants W911NF2220159
+and W911NF2320186.
+1952
+
+===== PDF PAGE 11 =====
+References
+Ömer Faruk Akgül, Yusuf Hakan Kalaycı, Raj-
+gopal Kannan, Willie Neiswanger, and Viktor
+Prasanna. 2025. Lynx: Learning dynamic exits
+for confidence-controlled reasoning.arXiv preprint
+arXiv:2512.05325.
+Elizabeth Boschee, Jennifer Lautenschlager, Sean
+O’Brien, Steve Shellman, James Starz, and Michael
+Ward. 2015. ICEWS Coded Event Data.
+Rochana Chaturvedi. 2024. Temporal knowledge graph
+extraction and modeling across multiple documents
+for health risk prediction. InCompanion Proceedings
+of the ACM Web Conference 2024, pages 1182–1185.
+Kai Chen, Ye Wang, Yitong Li, and Aiping Li. 2022.
+Rotateqvs: Representing temporal information as
+rotations in quaternion vector space for tempo-
+ral knowledge graph completion.arXiv preprint
+arXiv:2203.07993.
+Ambedkar Dukkipati, Kawin Mayilvaghanan,
+Naveen Kumar Pallekonda, Sai Prakash Hadnoor,
+and Ranga Shaarad Ayyagari. 2025. Predictive ai
+with external knowledge infusion for stocks.arXiv
+preprint arXiv:2504.20058.
+Julia Gastinger, Timo Sztyler, Lokesh Sharma, Anett
+Schuelke, and Heiner Stuckenschmidt. 2023. Com-
+paring apples and oranges? on the evaluation of meth-
+ods for temporal knowledge graph forecasting. In
+Joint European Conference on Machine Learning and
+Knowledge Discovery in Databases, pages 533–549.
+Springer.
+Zhen Han, Peng Chen, Yunpu Ma, and V olker Tresp.
+2020. Explainable subgraph reasoning for forecast-
+ing on temporal knowledge graphs. InInternational
+Conference on Learning Representations.
+Zhen Han, Zifeng Ding, Yunpu Ma, Yujia Gu, and
+V olker Tresp. 2021. Learning neural ordinary equa-
+tions for forecasting future links on temporal knowl-
+edge graphs. InProceedings of the 2021 Conference
+on Empirical Methods in Natural Language Process-
+ing, pages 8352–8364.
+Edward J. Hu, Yelong Shen, Phillip Wallis, Zeyuan
+Allen-Zhu, Yuanzhi Li, Shean Wang, Lu Wang, and
+Weizhu Chen. 2022. Lora: Low-rank adaptation of
+large language models. InInternational Conference
+on Learning Representations (ICLR).
+Yixin Ji, Juntao Li, Hai Ye, Kaixin Wu, Kai Yao, Jia Xu,
+Linjian Mo, and Min Zhang. 2025. Test-time com-
+pute: from system-1 thinking to system-2 thinking.
+Preprint, arXiv:2501.02497.
+Woojeong Jin, Meng Qu, Xisen Jin, and Xiang Ren.
+2020. Recurrent event network: Autoregressive struc-
+ture inference over temporal knowledge graphs. In
+Proceedings of the 2020 Conference on Empirical
+Methods in Natural Language Processing (EMNLP),
+pages 6669–6683.
+Dong-Ho Lee, Kian Ahrabian, Woojeong Jin, Fred
+Morstatter, and Jay Pujara. 2023. Temporal knowl-
+edge graph forecasting without knowledge using in-
+context learning.Preprint, arXiv:2305.10613.
+Kalev Leetaru and Philip A Schrodt. 2013. Gdelt:
+Global data on events, location, and tone, 1979–2012.
+InISA annual convention, volume 2, pages 1–49.
+Citeseer.
+Aitor Lewkowycz, Anders Andreassen, David Dohan,
+Ethan Dyer, Henryk Michalewski, Vinay Ramasesh,
+Ambrose Slone, Cem Anil, Imanol Schlag, Theo
+Gutman-Solo, Yuhuai Wu, Behnam Neyshabur, Guy
+Gur-Ari, and Vedant Misra. 2022. Solving quantita-
+tive reasoning problems with language models. In
+Proceedings of the 2022 Conference on Empirical
+Methods in Natural Language Processing, Online.
+Association for Computational Linguistics.
+Zixuan Li, Xiaolong Jin, Wei Li, Saiping Guan, Jiafeng
+Guo, Huawei Shen, Yuanzhuo Wang, and Xueqi
+Cheng. 2021. Temporal knowledge graph reason-
+ing based on evolutional representation learning. In
+Proceedings of the 44th International ACM SIGIR
+Conference on Research and Development in Infor-
+mation Retrieval, pages 408–417.
+Ruotong Liao, Xu Jia, Yangzhe Li, Yunpu Ma, and
+V olker Tresp. 2024. Gentkg: Generative forecasting
+on temporal knowledge graph with large language
+models.Preprint, arXiv:2310.07793.
+Yushan Liu, Yunpu Ma, Marcel Hildebrandt, Mitchell
+Joblin, and V olker Tresp. 2022. Tlogic: Tempo-
+ral logical rules for explainable link forecasting on
+temporal knowledge graphs. InProceedings of the
+Thirty-Sixth AAAI Conference on Artificial Intelli-
+gence (AAAI), pages 4120–4127.
+Ruilin Luo, Tianle Gu, Haoling Li, Junzhe Li, Zicheng
+Lin, Jiayi Li, and Yujiu Yang. 2024. Chain of
+history: Learning and forecasting with llms for
+temporal knowledge graph completion.Preprint,
+arXiv:2401.06072.
+Farzaneh Mahdisoltani, Joanna Biega, and Fabian M
+Suchanek. 2013. Yago3: A knowledge base from
+multilingual wikipedias. InCIDR.
+Shreyas Mangrulkar and 1 others. 2022. Peft:
+parameter-efficient fine-tuning. https://github.
+com/huggingface/peft. GitHub repository, ac-
+cessed May 2025.
+Johannes Messner, Ralph Abboud, and Ismail Ilkan
+Ceylan. 2022. Temporal knowledge graph com-
+pletion using box embeddings. InProceedings of
+the AAAI Conference on Artificial Intelligence, vol-
+ume 36, pages 7779–7787.
+Meta AI. 2024. Meta llama 3: Open foundation and fine-
+tuned chat models. https://ai.meta.com/blog/
+meta-llama-3/. Accessed: 2025-05-16.
+1953
+
+===== PDF PAGE 12 =====
+Michael Schlichtkrull, Thomas N Kipf, Peter Bloem,
+Rianne Van Den Berg, Ivan Titov, and Max Welling.
+2018. Modeling relational data with graph convolu-
+tional networks. InEuropean semantic web confer-
+ence, pages 593–607. Springer.
+Sentence-Transformers. all-mpnet-base-v2. https:
+//huggingface.co/sentence-transformers/
+all-mpnet-base-v2. Accessed: 2025-05-19.
+Charlie Snell, Jaehoon Lee, Kelvin Xu, and Aviral Ku-
+mar. 2024. Scaling llm test-time compute optimally
+can be more effective than scaling model parameters.
+Preprint, arXiv:2408.03314.
+Kaitao Song, Xu Tan, Tao Qin, Jianfeng Lu, and Tie-
+Yan Liu. 2020. Mpnet: Masked and permuted pre-
+training for language understanding. InAdvances in
+Neural Information Processing Systems, volume 33,
+pages 16857–16867.
+Haohai Sun, Jialun Zhong, Yunpu Ma, Zhen Han, and
+Kun He. 2021. Timetraveler: Reinforcement learning
+for temporal knowledge graph forecasting.arXiv
+preprint arXiv:2109.04101.
+Hugo Touvron, Louis Martin, Kevin Stone, Abdul-
+lah Al-Dujaili, Yasmine Babaei, Nikolay Bashlykov,
+Soumya Batra, Prajjwal Bhargava, Shruti Bhos-
+ale, and 1 others. 2023. Llama 2: Open founda-
+tion and fine-tuned chat models.arXiv preprint
+arXiv:2307.09288.
+V olker Tresp, Cristóbal Esteban, Yinchong Yang,
+Stephan Baier, and Denis Krompaß. 2015. Learn-
+ing with memory embeddings.arXiv preprint
+arXiv:1511.07972.
+Rakshit Trivedi, Hanjun Dai, Yichen Wang, and
+Le Song. 2017. Know-evolve: Deep temporal reason-
+ing for dynamic knowledge graphs. InProceedings
+of the 34th International Conference on Machine
+Learning, pages 3462–3471. PMLR.
+Shangshang Wang, Julian Asilis, Ömer Faruk Akgül,
+Enes Burak Bilgin, Ollie Liu, and Willie Neiswanger.
+2025. Tina: Tiny reasoning models via lora.arXiv
+preprint arXiv:2504.15777.
+Yuwei Xia, Ding Wang, Qiang Liu, Liang Wang, Shu
+Wu, and Xiao-Yu Zhang. 2024a. Chain-of-history
+reasoning for temporal knowledge graph forecasting.
+InFindings of the Association for Computational Lin-
+guistics: ACL 2024, pages 16144–16159, Bangkok,
+Thailand. Association for Computational Linguistics.
+Yuwei Xia, Ding Wang, Qiang Liu, Liang Wang, Shu
+Wu, and Xiao-Yu Zhang. 2024b. Chain-of-history
+reasoning for temporal knowledge graph forecasting.
+InFindings of the Association for Computational
+Linguistics: ACL 2024.
+Wenjie Xu, Ben Liu, Miao Peng, Xu Jia, and Min Peng.
+2023. Pre-trained language model with prompts
+for temporal knowledge graph completion.arXiv
+preprint arXiv:2305.07912.
+Wenjie Xu, Ben Liu, Miao Peng, Zihao Jiang, Xu Jia,
+Kai Liu, Lei Liu, and Min Peng. 2025. Historical
+facts learning from long-short terms with language
+model for temporal knowledge graph reasoning.In-
+formation Processing & Management, 62(3):104047.
+Rui Ying, Mengting Hu, Jianfeng Wu, Yalan Xie, Xi-
+aoyi Liu, Zhunheng Wang, Ming Jiang, Hang Gao,
+Linlin Zhang, and Renhong Cheng. 2024. Simple
+but effective compound geometric operations for tem-
+poral knowledge graph completion.arXiv preprint
+arXiv:2408.06603.
+1954
+
+===== PDF PAGE 13 =====
+Appendix
+A Rule-Based Multi-Hop History Sampling
+Details 13
+A.1 TLR Algorithm . . . . . . . . . . 13
+A.2 Context-guided Multi-hop Expan-
+sion Details . . . . . . . . . . . . 13
+A.2.1 Weight Formulation Dis-
+cussion . . . . . . . . . . 13
+A.2.2 Weight Component . . . . 13
+A.2.3 Hyperparameter Sensitiv-
+ity Experiment . . . . . . 14
+A.3 RBMH Algorithm . . . . . . . . . 14
+B Computational Efficiency Analysis 14
+C Training Details 15
+C.1 Relation Classification . . . . . . 15
+C.2 Prompt . . . . . . . . . . . . . . . 15
+C.3 LoRA Formulation . . . . . . . . 16
+C.4 Implementation Details . . . . . . 16
+C.5 Hyperparameter Sensitivity Exper-
+iment . . . . . . . . . . . . . . . 16
+D Test-Time Filtering 16
+E Cross-Dataset Filtering Performance 18
+F Related Work and Baseline Implementa-
+tion Details 18
+G Dataset Statistics 19
+H Analysis of Contrastive Fine-Tuning 20
+I Use of AI Tools 21
+A Rule-Based Multi-Hop History
+Sampling Details
+A.1 TLR Algorithm
+Algorithm 1 shows the TLR retrieval procedure
+used in our framework, reproduced from (Liao
+et al., 2024).
+A.2 Context-guided Multi-hop Expansion
+Details
+A.2.1 Weight Formulation Discussion
+We adopt a multiplicative combination of the
+weight components rather than a simple sum for
+two reasons. First, the neighbor weight wn acts
+as a hard constraint: it equals zero if the subject
+or object of a candidate quadruple is not reachable
+from the query, effectively filtering out irrelevant
+Algorithm 1TLR Retrieval
+Input:Temporal knowledge graph G, query
+(sq,rq,?,T), learned rulesTR
+Output:A set of retrieved factsG sq(sq,rq,T)
+1:G sq(sq,rq,T)←∅
+2:forfact←(s q,rq,o,t<T))∈Gdo
+3:G sq(sq,rq,T)←Gsq(sq,rq,T)∪fact
+4:end for
+5:for top k rulesw.r.t.r q←rb∈TRdo
+6:Get a listr b←{rb1,rb2,···,rbk}
+7:end for
+8:forfact←(s q,r∈rb,o,t<T)∈Gdo
+9:G sq(sq,rq,T)←Gsq(sq,rq,T)∪fact
+10:end for
+11:returnG sq(sq,rq,T)
+facts. Second, the frequency weightwf is designed
+to down-weight commonly repeated triples while
+preserving their relative order. This logarithmic
+scaling ensures that rare but structurally relevant
+facts are not overshadowed. Together, the multi-
+plicative form enables a soft prioritization across
+dimensions while preserving hard structural con-
+straints.
+A.2.2 Weight Component
+The five weight components of equation 2 are de-
+fined as follows:
+Neighbor weight wn ensures that structurally
+closer quadruples receive higher scores:
+wn = exp (−γ1·(hops +hopo−1)),
+where hops and hopo denote the shortest hop dis-
+tances from the subject and object to the query
+subject. The weight decays exponentially with in-
+creasing distance, and vanishes to zero when either
+hops or hopo is infinite, corresponding to cases
+where the entity is not reachable from the query
+subject in the graph. Importantly, all structural
+statistics (e.g., hop distance, co-occurrence counts,
+and context connectivity) are computed over the
+subgraph excluding quadruples with timestamps
+after the query timeT.
+Frequency weightwf reduces the dominance
+of frequent triples (history quadruples excluding
+timestamp):
+wf = 1
+γ2·log(nspo) + 1,
+where nspo is the count of the subject-predicate-
+object triple. This logarithmic form discourages
+1955
+
+===== PDF PAGE 14 =====
+over-sampling of repetitive patterns while maintain-
+ing frequency order.
+More precisely, for any two triples with fre-
+quency countsn1<n 2, the corresponding weights
+satisfy:
+w(n1)>w(n 2),and w(n1)
+w(n2) = log(n2) + 1
+log(n1) + 1,
+assuming all other components of the weight func-
+tion are equal. This shows that the multiplicative
+formulation preserves the relative ranking induced
+by frequency, while still suppressing the absolute
+dominance of highly frequent triples.
+Time weightwt favors temporally recent events:
+wt = exp
+(
+−γ3·T−t
+δ
+)
+,
+where T is the timestamp of the query, t is the
+timestamp of the event quadruple (withT >t),δ
+is the time granularity (e.g.,δ= 24in ICEWS14),
+andγ3 controls the decay rate.
+Connection weight wc promotes inclusion of
+frequently co-occurring entity pairs:
+wc = log(1 +γ4·nso)
+1 + log(1 +γ4·nso),
+wherenso is the co-occurrence count of the subject-
+object pair prior toT , andγ4 is a smoothing param-
+eter. This bounded function emphasizes structural
+relevance while limiting hub bias.
+Contextual priority weight wcp encourages
+sampling quadruples that remain connected to the
+initial TLR sampled subgraph:
+wcp =
+{
+1,ifs∈E TLR oro∈ETLR,
+0,otherwise,
+whereETLR is the set of all 1-hop neighbors identi-
+fied in the TLR stage. This guides the expansion
+toward semantically coherent subgraphs.
+A.2.3 Hyperparameter Sensitivity
+Experiment
+Figure 6 presents the performance in ICL-RBMH
+setting under varying sampling hyperparameters.
+We perturb each of the fourγi parameters individ-
+ually (two settings per parameter), while keeping
+others fixed, and compare them against the default
+configuration. Across all variants, model perfor-
+mance remains stable, indicating thatRBMH Sam-
+plingis robust to hyperparameter choices. More-
+over, ICL-RBMH consistently outperforms the
+baseline ICL-TLR across all settings.
+default
+1-1
+ 1-2
+ 2-1
+ 2-2
+ 3-1
+ 3-2
+ 4-1
+ 4-2
+0.30
+0.35
+0.40
+0.45
+0.50
+0.55
+0.60
+Hits@1
+Hits@3
+Hits@10
+Baseline H@1 (dashed)
+Baseline H@3 (dashed)
+Baseline H@10 (dashed)
+Figure 6: Performance of ICL-RBMH under different
+sampling hyperparameter configurations.
+The sampling hyperparameter configurations
+and their corresponding performance metrics are
+summarized in Table 7, including mean and stan-
+dard deviation to reflect stability.
+Table 7: Performance of ICL-RBMH under different
+sampling hyperparameter configurations on ICEWS14.
+IDγ 1 γ2 γ3 γ4 Hits@1 Hits@3 Hits@10
+default 0.6 0.6 0.01 0.1 0.364 0.500 0.572
+γ1-1 0.4 0.6 0.01 0.1 0.366 0.501 0.569
+γ1-2 0.8 0.6 0.01 0.1 0.368 0.504 0.575
+γ2-1 0.6 0.4 0.01 0.1 0.364 0.500 0.572
+γ2-2 0.6 0.8 0.01 0.1 0.364 0.500 0.572
+γ3-1 0.6 0.6 0.05 0.1 0.363 0.498 0.569
+γ3-2 0.6 0.6 0.002 0.1 0.368 0.506 0.573
+γ4-1 0.6 0.6 0.01 0.2 0.368 0.503 0.575
+γ4-2 0.6 0.6 0.01 0.05 0.365 0.502 0.571
+Mean 0.366 0.501 0.571
+Std 0.0020 0.0024 0.0021
+Baseline (ICL-TLR) 0.351 0.473 0.527
+A.3 RBMH Algorithm
+B Computational Efficiency Analysis
+RECIPE-TKG is designed to be parameter-efficient
+and computationally lightweight while maintaining
+strong performance. This section quantifies various
+aspects of efficiency in our framework.
+Parameter EfficiencyOur framework fine-tunes
+a small fraction of the total parameters in the
+base LLM. For LLaMA2-7B, we update only LoRA
+adapters (with rank 8, applied to query and value
+projections across 32 transformer layers) and a self-
+attention pooling module for entity embedding ag-
+gregation. The trainable parameter count is approx-
+imately 54.3M, which constitutes just 0.81% of the
+1956
+
+===== PDF PAGE 15 =====
+Algorithm 2Rule-based Multi-hop history sam-
+pling
+Input:Temporal knowledge graph G, query
+(sq,rq,?,T) , learned rulesTR , maximum history
+length N, scoring function F, a set of TLR re-
+trieved factsGsq(sq,rq,T)
+Output:A set of retrieved factsG(s q,rq,T)
+1:M←N−len(Gsq(sq,rq,T))
+2:ifM= 0then
+3:G(s q,rq,T)←Gsq(sq,rq,T)
+4:returnG(s q,rq,T)
+5:end if
+6:C ← {(s,r,o,t,F(s,r,o,t))|(s,r,o,t)∈
+G, t<T}
+7:C top←Top10M(C)
+8:C sample←WeightedSample(Ctop, M)
+9:G mh(sq,rq,T)←{(s,r,o,t)|(s,r,o,t,w)∈
+Csample}
+10:G(s q,rq,T)←Gsq(sq,rq,T)∪Gmh(sq,rq,T)
+11:returnG(s q,rq,T)
+base model’s 6.74B parameters. This parameter-
+efficient design enables effective fine-tuning while
+keeping most of the pre-trained knowledge intact.
+Rule Mining EfficiencyThe temporal logical
+rule mining process in our RBMH sampling strat-
+egy is highly efficient. Table 8 shows the time
+required for rule extraction across all datasets us-
+ing 15 CPU processes (averaged over 5 runs). The
+process completes in under 20 seconds even for
+the largest dataset, representing negligible compu-
+tational overhead. Furthermore, the extracted rules
+capture persistent temporal patterns and are not
+highly sensitive to minor dataset changes, allowing
+for infrequent updates when the knowledge graph
+evolves.
+Table 8: Rule mining time across datasets (in seconds).
+Dataset ICEWS14 ICEWS18 GDELT YAGO
+Time (s) 6.89 ± 0.08 16.72 ± 0.07 10.78 ± 0.08 2.73 ± 0.02
+Training OverheadTable 9 compares training
+time per epoch between standard supervised fine-
+tuning and our contrastive fine-tuning on 1024 sam-
+ples. The contrastive objective introduces no ad-
+ditional training time, demonstrating its compu-
+tational efficiency despite the improved semantic
+learning.
+Table 9: Training time per epoch on 1024 samples.
+Training Mode Time (s) ∆%
+Fine-tuning (FT) 824.31 -
+FT + Contrastive Loss 821.51 -0.34%
+C Training Details
+C.1 Relation Classification
+The prompt used for relation classification is pro-
+vided in Figure 7.
+In cases where a neighbor is connected to the
+anchor via both a positive and a negative relation,
+it is excluded in training to avoid ambiguity.
+Figure 8 shows the distribution of relation types
+across four datasets. Positive and negative relations
+appear in roughly balanced proportions, while neu-
+tral relations are consistently less common. No-
+tably, YAGO exhibits a distinct relation distribu-
+tion where the majority of relations are classified as
+neutral. Upon inspection, we find that this reflects
+the actual semantic nature of the relations in the
+dataset, which are mostly descriptive or taxonomic
+rather than sentiment-oriented. Consequently, the
+contrastive learning component has limited impact
+on Y AGO, as it relies on meaningful distinctions be-
+tween positive and negative relations. The observed
+performance gain on Y AGO is therefore primarily
+attributed to improvements in history sampling and
+Test-time filtering.
+C.2 Prompt
+To guide the language model in performing tempo-
+ral knowledge completion, we adopt a structured,
+instruction-style prompt format shown in Figure 9.
+The prompt defines the task explicitly: given a
+chronological list of historical events represented
+as quadruples, the model must predict the missing
+object entity for a future temporal query.
+Each historical fact is formatted
+as {time}:[{subject}, {relation},
+{object_label}.{object}] where
+{object_label} is a unique identi-
+fier associated with the entity (e.g.,
+3380.Joseph_Robinette_Biden). This la-
+beling scheme facilitates consistent reference
+resolution and improves post-processing via
+regex-based extraction. The final input ends
+with the query, and the model is asked to gen-
+erate the correct object in fully qualified form
+{object_label}.{object}.
+This prompt format is applied consistently across
+1957
+
+===== PDF PAGE 16 =====
+Prompt for Relation Classification
+You are analyzing relation labels from a political event knowledge graph, where each relation reflects
+an action or request within a geopolitical context.
+Classify the sentiment of the given relation as one of the following:
+•positive(e.g., promoting peace, aid, cooperation)
+•negative(e.g., violence, repression, aggression)
+•neutral(e.g., procedural or ambiguous actions)
+Avoid selecting "neutral" unless the relation is genuinely ambiguous or purely procedural in nature.
+Figure 7: Prompt used for relation classification.
+ICEWS14 ICEWS18 GDELT YAGO0
+20
+40
+60
+80
+100
+120
+140
+positive
+negative
+neutral
+Figure 8: Distribution of relation types in four datasets
+after automatic classification.
+both in-context learning and fine-tuning setups.
+C.3 LoRA Formulation
+We follow the standard LoRA setup (Hu et al.,
+2022). Given a frozen pretrained weight matrix
+W0∈Rd×k, LoRA introduces two trainable low-
+rank matrices A∈Rd×rand B∈Rr×kwith
+r≪min(d,k) , such that the original forward
+transformationh(x) =W 0xis modified as:
+ˆh(x) =W 0x+ABx.(10)
+This design allows efficient fine-tuning by only
+training A and B, while keeping the pretrained
+weightsW0 frozen. In our experiments, we adopt
+the default LoRA implementation from the PEFT
+library (Mangrulkar et al., 2022).
+C.4 Implementation Details
+We fine-tuneLLaMA-2-7B and LLaMA-3-8B models
+using LoRA adapters. All trainings are conducted
+on 2 H100 GPUs in bfloat16 precision. We set
+maximum history length to 50 in history sampling
+according to the context length ofLLaMA-2-7B. For
+fine-tuning, we train 1024-shots data for 50 epochs
+with the batch size of 512, the learning rate of 3e-4,
+the context length of 4096, the target length of 128,
+the LoRA rank of 8, the LoRA dropout rate of 0.05.
+For RECIPE-TKG, we train 6024-shots data (1024
+aligned with GenTKG and 5000 randomly sampled
+by seed 42) for 10 epochs, and other settings keep
+unchanged. Contrastive tuning uses a margin of 1.0
+and loss weightα= 0.2to balance cross-entropy
+and contrastive objectives.
+Entities are tokenized using the native tokenizer
+of the LLM and embedded via the model’s em-
+bedding layer. A lightweight attention aggregator
+produces final entity embeddings, jointly trained
+with the model.
+C.5 Hyperparameter Sensitivity Experiment
+As shown in Figure 10, varyingαfrom 0.2 to 0.8
+leads to marginal fluctuations across all evalua-
+tion metrics. These results suggest that the model
+is robust to the choice of α, and thatCFTcon-
+tributes consistently across a wide range of weight-
+ing schemes. Table 10 presents the sensitivity of
+model performance to the contrastive weight α.
+The consistently small standard deviations across
+metrics suggest that the model is robust to varia-
+tions inα.
+D Test-Time Filtering
+Embedding Model.To compute semantic sim-
+ilarity between predictions and context, we use
+the all-mpnet-base-v2 model (Song et al., 2020;
+Sentence-Transformers) from HuggingFace, a pre-
+trained sentence transformer with 768-dimensional
+output. We treat both the generated prediction
+string and the full in-context prompt as input se-
+1958
+
+===== PDF PAGE 17 =====
+Prompt Example
+You must be able to correctly predict the next {object} from a given text consisting of multiple
+quadruplets in the form of " {time}:[{subject}, {relation}, {object_label}.{object}] "
+and the query in the form of "{time}:[{subject}, {relation}, " in the end. You must generate
+{object_label}.{object}.
+2014-01-15: [Mehmet_Simsek, Make_statement, 5195.Other_Authorities_(Turkey)]
+2014-01-20: [Nuri_al-Maliki, Consult, 3380.Joseph_Robinette_Biden]
+2014-01-25: [Joseph_Robinette_Biden, Make_an_appeal, 3990.Massoud_Barzani]
+2014-02-01: [Joseph_Robinette_Biden, Make_an_appeal_or_request,
+Figure 9: Instruction-style prompt format for TKG forecasting.
+0.2 0.5 0.8
+Contrastive Weight ( )
+0.400
+0.425
+0.450
+0.475
+0.500
+0.525
+0.550
+0.575
+Hit@1
+Hit@3
+Hit@10
+Figure 10: Effect of contrastive weight (α)
+Table 10: Performance under different contrastive
+weight settings on ICEWS14.
+WeightαHits@1 Hits@3 Hits@10
+0.2 0.392 0.521 0.580
+0.5 0.389 0.521 0.579
+0.8 0.392 0.520 0.576
+Mean 0.391 0.521 0.578
+Std 0.0014 0.0006 0.0020
+quences and extract mean-pooled embeddings for
+similarity calculation.
+Similarity Distribution Analysis.We analyze
+the cosine similarityϕ(p,c)between prediction and
+context across 7,371 test samples from ICEWS14
+using the contrastively tuned model. The average
+similarity score for correct predictions exceeds that
+of incorrect ones by ∆µ= 0.057. This supports
+our assumption that similarity can serve as a proxy
+for semantic plausibility.
+Novelty vs. Utility.We further observe that:
+• 9.1% of predictions are non-historical despite
+the gold answer being present inH.
+• Among all non-historical predictions, only
+1.5% are correct and improve Hits@10.
+These findings indicate that many model gener-
+ations deviate from the historical context unnec-
+essarily and fail to yield substantial gains. They
+motivate fallback to more salient entities when re-
+generation fails.
+Threshold Optimization.The optimal threshold
+τ∗is learned by maximizing separation between
+correct (C) and incorrect (I) prediction similarities:
+τ∗= arg max
+τ
+[FC(τ)−FI(τ)](11)
+whereF is the empirical CDF of cosine similarity
+values over samples fromCandI.
+Fallback Scoring.If generation fails after k it-
+erations (we usek= 1 ), the model selects a final
+answer fromHusing:
+f(h) = count(h)
+|H|,(12)
+r(h) = 1−pos(h)
+|H|,(13)
+ψ(h) =β·f(h) + (1−β)·r(h),(14)
+where pos(h) denotes the rank of h in its occur-
+rence order. We setβ= 0.6in all experiments.
+We compute cosine similarities between pre-
+dicted entities and prompt context using the
+all-mpnet-base-v2 sentence transformer from
+HuggingFace. The thresholdτ∗is tuned on a devel-
+opment set by maximizing the separation between
+correct and incorrect predictions.
+1959
+
+===== PDF PAGE 18 =====
+0.0 0.2 0.4 0.6 0.8 1.0
+Filtering Threshold ( )
+0.40
+0.45
+0.50
+0.55
+0.60
+0.65
+ Hit@1
+Hit@3
+Hit@10
+Figure 11: Effect of filtering threshold (τ)
+Figure 11 examines the effect of the semantic
+filtering thresholdτ. As the threshold increases,
+Hits@10 improves, peaking near τ= 0.6. Al-
+ways falling back to historical entities (τ= 1.0)
+slightly increases accuracy at the cost of explo-
+ration and computational efficiency. Threshold
+τ= 0.6balances correction with flexibility, en-
+abling the model to revise low-quality outputs with-
+out overconstraining its generation space.
+E Cross-Dataset Filtering Performance
+To evaluate the robustness and generalization ca-
+pability of our test-time filtering approach, we an-
+alyze its performance across all four benchmark
+datasets. While the filtering mechanism was intro-
+duced primarily to reduce hallucinations in open-
+ended generation, an important question is whether
+this component generalizes well across different
+temporal knowledge domains or if its effectiveness
+is dataset-dependent.
+Table 11 shows the impact of our similarity-
+based filtering module across all datasets by com-
+paring the full RECIPE-TKG framework against
+a variant without filtering. The filtering module
+consistently improves Hits@10 across all datasets,
+with gains ranging from 7.1 percentage points
+(ICEWS14) to 9.4 percentage points (GDELT).
+Most notably, on the YAGO dataset, the filtering
+mechanism substantially improves performance
+across all metrics (Hits@1/3/10), suggesting partic-
+ular effectiveness on datasets with more descriptive
+entities and varied relation types.
+These results demonstrate that the filtering mech-
+anism’s effectiveness is not dependent on dataset-
+specific properties, but rather reflects a general
+principle: by enforcing semantic consistency be-
+tween predictions and input context, we can en-
+hance model performance across diverse temporal
+Table 11: Effect of filtering across datasets.
+Method Hits@1 Hits@3 Hits@10
+ICEWS14
+RECIPE-TKG 0.393 0.526 0.651
+RECIPE-TKG w/o Filter 0.392 0.521 0.580
+ICEWS18
+RECIPE-TKG 0.224 0.369 0.516
+RECIPE-TKG w/o Filter 0.242 0.382 0.437
+GDELT
+RECIPE-TKG 0.095 0.192 0.327
+RECIPE-TKG w/o Filter 0.092 0.189 0.266
+YAGO
+RECIPE-TKG 0.811 0.880 0.930
+RECIPE-TKG w/o Filter 0.759 0.822 0.842
+knowledge domains. The observed consistency
+suggests that contextual alignment serves as a reli-
+able signal for identifying and correcting implausi-
+ble outputs, regardless of the specific entities and
+relations involved.
+F Related Work and Baseline
+Implementation Details
+This section provides detailed implementation in-
+formation for all baseline methods compared in
+our experiments. While a high-level overview of
+related work is presented in Section 3 of the main
+paper, here we provide comprehensive technical
+details for reproducibility.
+Embedding-based Methods.RE-NET (Jin et al.,
+2020) applies R-GCN (Schlichtkrull et al., 2018)
+for message passing within each snapshot, then
+uses temporal aggregation (via RNN or attention
+mechanisms) across multiple snapshots to capture
+temporal dynamics. The model learns entity rep-
+resentations that evolve over time through recur-
+rent structures. RE-GCN (Li et al., 2021) extends
+this approach by applying relational graph convo-
+lutions to timestamped graph snapshots, learning
+time-aware entity embeddings through a sequence
+of GCN layers. xERTE (Han et al., 2020) combines
+subgraph sampling with path-based reasoning us-
+ing attention mechanisms for explainability, allow-
+ing the model to identify which historical paths
+contribute most to predictions. TANGO (Han et al.,
+2021) uses neural ordinary differential equations
+(ODEs) to model continuous-time entity dynamics,
+learning smooth trajectories in embedding space
+rather than discrete snapshots. TimeTraveler (Sun
+et al., 2021) employs reinforcement learning to
+explore multi-hop temporal paths, using policy gra-
+dient methods to discover informative reasoning
+chains through the temporal graph.
+1960
+
+===== PDF PAGE 19 =====
+Rule-based Methods.TLogic (Liu et al., 2022)
+learns temporal logical rules through temporal ran-
+dom walks and applies symbolic reasoning for link
+forecasting. The method mines frequently occur-
+ring temporal patterns (e.g., "if A happens, then B
+happens within time window ∆t ") and uses these
+rules for prediction. This approach is particularly
+effective on datasets with repetitive event patterns
+and fine temporal granularity (such as GDELT),
+where symbolic patterns can be reliably extracted
+and chained together.
+LLM-based Methods.We implement several re-
+cent LLM-based approaches with careful atten-
+tion to reproducibility. ICL (Lee et al., 2023)
+applies in-context learning by formatting histor-
+ical quadruples as text prompts and prepending
+them to queries. The model uses greedy decoding
+with regex-based answer extraction to parse entity
+predictions from generated text. GenTKG (Liao
+et al., 2024) performs parameter-efficient fine-
+tuning with LoRA adapters (rank 8, applied to at-
+tention layers), combined with temporal logical
+rule-based (TLR) history sampling. The TLR mod-
+ule learns relational rules through 1-step random
+walks and retrieves subject-aligned 1-hop facts
+based on these rules. PPT (Xu et al., 2023) converts
+quadruples into natural language prompts using
+templates and employs masked token prediction
+to leverage semantic information from pretrained
+language models. The method fine-tunes BERT-
+style models on the TKG completion task reformu-
+lated as fill-in-the-blank. CoH (Xia et al., 2024b)
+explores high-order histories through step-by-step
+chain-of-thought reasoning, prompting the LLM
+to explicitly trace multi-hop paths before making
+predictions. HFL (Xu et al., 2025) learns from
+historical facts across different temporal periods
+through a multi-perspective sampling strategy, di-
+viding history into near-term and long-term win-
+dows and sampling facts from each to capture both
+recent and persistent patterns.
+For all LLM-based methods, we use their official
+codebases where available and carefully replicate
+evaluation pipelines to ensure fair comparison. All
+methods are evaluated on the same dataset splits
+with consistent preprocessing and metric computa-
+tion.
+Note on Excluded Embedding-based Baselines.
+Several specialized embedding models for TKG
+completion (e.g., RotateQVS (Chen et al., 2022),
+BoxTE (Messner et al., 2022), CGE (Ying et al.,
+2024)) have shown strong performance on TKG
+benchmarks but are excluded from our main evalu-
+ation for three methodological reasons.
+First, these methods use different dataset
+splits that make direct comparison unreliable.
+For example, RotateQVS reports results on
+ICEWS14 with 72,826/8,941/8,963 train/valid/test
+samples, whereas our evaluation (following Gen-
+TKG and other recent LLM-based work) uses
+74,845/8,514/7,371 splits. These differences in
+data splits can significantly affect reported perfor-
+mance, making it unclear whether performance dif-
+ferences reflect model capabilities or dataset char-
+acteristics.
+Second, embedding methods require task-
+specific mathematical engineering and architectural
+design (e.g., specialized geometric operations, tem-
+poral aggregation mechanisms, custom loss func-
+tions), which limits their cross-dataset generaliz-
+ability. In contrast, LLM-based approaches benefit
+from pretrained knowledge and natural language
+understanding, offering better adaptability to new
+domains and relation types without extensive archi-
+tectural modifications.
+Third, there has been limited direct compari-
+son between embedding-based and LLM-based
+paradigms in the literature, and the two approaches
+optimize for different objectives (embedding geom-
+etry vs. language generation). Our work focuses on
+advancing LLM-based methods and establishing
+best practices within this paradigm, while main-
+taining fair comparison with embedding methods
+that use consistent experimental setups. We in-
+clude only embedding-based methods (RE-NET,
+RE-GCN, xERTE, TANGO, TimeTraveler) that
+use the same dataset splits and evaluation protocols
+as our LLM-based baselines, ensuring meaningful
+comparison.
+G Dataset Statistics
+We use four standard temporal knowledge graph
+benchmarks that span different domains and tempo-
+ral granularities. ICEWS14 and ICEWS18 are sub-
+sets of the Integrated Crisis Early Warning System
+(ICEWS), containing geopolitical event records
+with daily granularity. These datasets capture in-
+ternational relations and political events, with re-
+lations reflecting actions between countries, orga-
+nizations, and political figures. GDELT (Global
+Database of Events, Language, and Tone) provides
+global political event data with fine-grained 15-
+1961
+
+===== PDF PAGE 20 =====
+Table 12: Dataset statistics used in our experiments. Time granularity varies by dataset and influences temporal
+resolution.
+Dataset #Train #Valid #Test #Entities #Relations Time Gap
+ICEWS14 74,845 8,514 7,371 7,128 230 1 day
+ICEWS18 373,018 45,995 49,545 23,033 256 1 day
+GDELT 79,319 9,957 9,715 5,850 238 15 mins
+Y AGO 220,393 28,948 22,765 10,778 24 1 year
+minute timestamps. The dataset is filtered to the
+most frequent events for tractability, though it re-
+mains noisy and dominated by repetitive patterns.
+YAGO is a knowledge base consisting of curated
+facts extracted from Wikipedia and other sources,
+spanning multiple years with annual granularity.
+Unlike the event-based datasets, YAGO relations
+are predominantly descriptive and taxonomic (e.g.,
+"born in", "citizen of") rather than action-oriented.
+The statistics for these datasets are provided
+in Table 12. The varying time granularities (15
+minutes for GDELT, 1 day for ICEWS, 1 year for
+Y AGO) influence the temporal reasoning required:
+fine-grained timestamps enable precise temporal
+pattern mining but increase noise, while coarse
+granularities reduce noise but limit temporal reso-
+lution.
+H Analysis of Contrastive Fine-Tuning
+To complement the ablation results in Section 6.3,
+we analyze how contrastive fine-tuning affects
+model behavior in low-history regimes—settings
+where standard exact-match metrics such as
+Hits@k may fail to capture the semantic relevance
+of model predictions.
+Setup.We group ICEWS14 test samples by his-
+tory length and compute the semantic distance be-
+tween each model prediction and the gold entity.
+We compare three supervision settings: ICL, SFT,
+and contrastive FT, all evaluated under the same
+TLR history sampling.
+We define semantic distance using cosine simi-
+larity between predicted and gold entities in a sen-
+tence embedding space:
+ϕ(p,o) = 1−cos-sim(E(p),E(o)),(15)
+whereE(·)denotes the sentence transformer used
+in Section 5.3. Lowerϕindicates higher semantic
+alignment, even if the prediction does not exactly
+match the gold entity.
+Contrastive Tuning Improves Semantic Ground-
+ing.Figure 12 plots the semantic distance ϕ(p,o)
+against the retrieved history length. All models
+show the expected trend: greater history generally
+yields predictions closer to the gold entity in em-
+bedding space. However, the distinction between
+supervision strategies becomes clear in low-history
+regimes. In the encircled region (history length
+≤3), contrastive fine-tuning produces fewer high-
+distance predictions than both ICL and SFT. This
+demonstrates that contrastive learning enhances the
+model’s ability to infer plausible entities even when
+the input lacks strong historical evidence.
+Multi-hop Sampling Further Stabilizes Model
+Behavior.To examine how our sampling strategy
+affects model reasoning on sparse-history inputs,
+we repeat the same experiment using our proposed
+RBMH Sampling. For comparability, we compute
+semantic distances on the same subset of samples
+originally identified as short-history under TLR.
+As shown in Figure 13, contrastive-tuned mod-
+els underRBMH Samplingexhibit more uniform
+semantic behavior across history lengths. Unlike
+the steep drop-off observed under TLR, the seman-
+tic distance remains relatively stable, indicating
+that many samples previously limited by shallow
+context can now be grounded through richer struc-
+tural and temporal cues. This supports our motiva-
+tion in Section 2.1: one-hop sampling often fails
+to provide the necessary relational evidence, and
+multi-hop expansion is essential for enabling reli-
+able reasoning, rather than the test instances being
+inherently harder.
+Qualitative Support.Figure 14 presents qual-
+itative examples where contrastive-tuned models
+produce predictions that are not exact matches but
+remain relationally and contextually appropriate. In
+contrast, ICL and SFT often produce surface-level
+or unrelated completions. These examples, paired
+with the distributional evidence above, underscore
+1962
+
+===== PDF PAGE 21 =====
+how contrastive fine-tuning improves semantic gen-
+eralization and interpretability, particularly when
+Hits@k offers limited signal.
+Case Study.To better understand the behavior
+of RECIPE-TKG, we provide a case study
+comparing the top-10 predictions of four methods
+on a specific query. The ground-truth object is
+High_Ranking_Military_Personnel_(Nigeria),
+which is not explicitly present in the history. As
+shown in Figure 15, none of the models are
+able to perfectly predict the correct entity.
+However, the predictions made by RECIPE-
+TKG models are clearly more semantically
+aligned with the ground truth. For example,
+predictions such as Military_(Nigeria) and
+Defense_Personnel_(Nigeria) closely ap-
+proximate the true answer in meaning, whereas
+other models (ICL and GenTKG) fail to capture
+such relevant semantics. This demonstrates the
+advantage of contrastive fine-tuning in shaping the
+embedding space, allowing the model to produce
+more relationally compatible predictions even
+when exact matches are not observed in history.
+I Use of AI Tools
+AI assistants were used to support writing (e.g.,
+phrasing suggestions) and code generation (e.g.,
+syntax templates). All such outputs were subject
+to thorough human verification, and the authors
+remain fully responsible for the content presented.
+1963
+
+===== PDF PAGE 22 =====
+Figure 12: Semantic distance ( ϕ) vs. history length on ICEWS14 under TLR sampling. The encircled region
+highlights CL’s improved semantic grounding in sparse-history settings.
+Figure 13: Semantic distance (ϕ) vs. history length for the same TLR-identified sparse samples, but evaluated under
+RBMH Sampling. The model exhibits more stable behavior across history lengths.
+Figure 14: Semantic distance (ϕ) vs. history length for the same TLR-identified sparse samples, but evaluated under
+RBMH Sampling.CFTlearns better with RBMH as it samples the deeper relationships between entities.
+1964
+
+===== PDF PAGE 23 =====
+Model Outputs
+ICL-LLaMA2-7b
+1.Citizen_(Nigeria)
+2.Boko_Haram
+3.Suleiman_Abba
+4.Other_Authorities_/_Officials_(Nigeria)
+5.Aliyu_Mohammed_Gusau
+6.Nigerian_Army
+7.Nigerian_Army
+8.Nigerian_Army
+9.Nigerian_Army
+10.Other_Authorities_/_Officials_(Nigeria)
+RECIPE-TKG-LLaMA2-7b
+1.Citizen_(Nigeria)
+2.Boko_Haram
+3.Suleiman_Abba
+4.Other_Authorities_/_Officials_(Nigeria)
+5.Aliyu_Mohammed_Gusau
+6.Government_(Nigeria)
+7.Military_(Nigeria)
+8.Abdul_Aziz_Yari
+9.Chief_of_Staff_(Nigeria)
+10.Abdul_Aziz_Yari
+GenTKG-LLaMA2-7b
+1.Citizen_(Nigeria)
+2.Boko_Haram
+3.Suleiman_Abba
+4.Other_Authorities_/_Officials_(Nigeria)
+5.Nigeria
+6.Aliyu_Mohammed_Gusau
+7.Nigeria
+8.Nigeria
+9.Nigeria_Army
+10.None
+RECIPE-TKG-LLaMA3-8b
+1.Citizen_(Nigeria)
+2.Other_Authorities_/_Officials_(Nigeria)
+3.Boko_Haram
+4.Suleiman_Abba
+5.Defense_/_Security_Ministry_(Nigeria)
+6.Terrorist_(Boko_Haram)
+7.Employee_(Nigeria)
+8.Terrorist_(Nigeria)
+9.Senior_Military_Official_(Nigeria)
+10.Defense_Personnel_(Nigeria)
+Ground-truth entity:High_Ranking_Military_Personnel_(Nigeria)
+Figure 15: Top-10 predictions from four models. RECIPE-TKG produce semantically closer outputs to the ground
+truth.
+1965

@@ -1,0 +1,937 @@
+
+===== PDF PAGE 1 =====
+Temporal Knowledge Graph Forecasting under
+Distribution Shifts: A Synthetic Evaluation
+Konrad Özdemir1, Julia Gastinger1,
+Lukas Kirchdorfer1,2, and Heiner Stuckenschmidt1
+1 Data and Web Science Group, University of Mannheim, Germany
+2 SAP Signavio, Walldorf, Germany
+Abstract.Temporal knowledge graphs (TKGs) represent evolving rela-
+tional systems, whose underlying data-generating processes often change
+over time. Yet, TKG forecasting models are commonly evaluated only
+on empirical benchmark datasets that provide limited insight into the
+models’ robustness to such distribution shifts. Recognising this issue,
+we study TKG forecasting under controlled shift environments using a
+synthetic TKG generator that encodes three temporal and structural
+properties—recurrence, homophily, and periodicity—as data-generating
+mechanisms. This allows us to evaluate seven forecasting architectures
+under stationary and shifting regimes. Our experiments suggest that
+robustness in TKG forecasting is highly signal-dependent. Recurrence-
+based and periodic regularities are largely recoverable under stationary
+conditions, and simple memory-based baselines can be competitive when
+recurrence dominates the data. However, structural breaks reveal limita-
+tions in model adaptivity, with shifts in latent entity-community struc-
+ture posing the strongest challenge in our study. Overall, our findings
+improve the understanding of the capabilities and limitations of current
+TKG models confronted with temporal distribution shifts.
+Keywords:Temporal knowledge graphs·Forecasting·Distribution
+shifts·Synthetic data.
+1 Introduction
+Temporal knowledge graphs (TKGs) extend static knowledge graphs (KGs) with
+temporalinformation[14].Assuch,theyconstituteaneffective,systematicmech-
+anism for storing event-based facts across time. In recent years, TKG forecasting,
+i.e., the prediction of facts for future timestamps, has been met with rising in-
+terest. Diverse approaches have been introduced in this domain (e.g., [4,6,21])
+and application areas may reach from finance [19] to clinical environments [33].
+One fundamental property of such real-world temporal systems is that their
+underlying data-generating processes (DGPs) evolve over time, i.e., they incur
+shifts with respect to their underlying distribution [8]. Typically, such shifts can
+beofsuddenorgradualnature.Theformermaytakeplacethroughthebeginning
+of a war that can abruptly alter the interplay of diplomatic relations. The latter
+arXiv:2607.09232v1  [cs.LG]  10 Jul 2026
+
+===== PDF PAGE 2 =====
+2 K. Özdemir et al.
+may arise when a change in government restructures societal systems, such as the
+overhaul of South Africa’s education system following the end of apartheid [26].
+As such, accounting for distribution shifts when modelling temporal data plays
+an integral role not only in classical time series forecasting, but also in adjacent
+sequential learning domains [16,28,35].
+In the context of single-relational temporal graph learning, recent evidence in
+the form of a systematic evaluation has surfaced that several approaches strug-
+gle to capture rather basic temporal patterns like periodicity [15]. Motivated,
+among other things, by these observations, Blöcker et al. [2] argue for a stronger
+integration of insights from network science into temporal graph learning. They
+highlight that decades of research on temporal and structural patterns in evolv-
+ing networks still remain underutilised in modern graph learning approaches and
+that models are often evaluated primarily through empirical benchmark perfor-
+mance, without a clear understanding of the specific patterns they capture [2].
+In this work, we maintain that this discrepancy extends to directed, multi-
+relational temporal graphs as well and, therefore, to the area of TKG forecasting.
+In TKG forecasting, robustness to distribution shifts remains a largely under-
+explored field of investigation and, to the best of our knowledge, no prior work
+has systematically studied how TKG forecasting architectures behave under con-
+trolled, fundamental changes in the underlying DGP. This is partly attributable
+to the real-data nature of most investigations; current benchmarks (e.g., [9]) do
+not yet provide controlled synthetic environments that enable explicit manipu-
+lation of temporal and structural properties, making it difficult to isolate which
+mechanisms models successfully capture and under which conditions they fail.
+To address these limitations, we investigate robustness and adaptivity to
+distribution shifts in TKG forecasting. Building on insights from temporal graph
+learning, network science, and time series analysis, we contribute as follows:
+1. We introduce a synthetic TKG data generator that produces fully control-
+lable, temporal multi-relational graph data. The generator instantiates prox-
+ies for distribution shifts that allow for systematic investigations of model
+behaviour under changes in periodic patterns, entity community structure,
+and fact recurrence.
+2. We evaluate seven TKG forecasting approaches and evidence that robust-
+ness to distribution shifts is highly signal-dependent: on our tested datasets,
+recurrence-based and periodic patterns are largely recoverable under station-
+ary conditions, but structural breaks expose limitations in adaptivity. Shifts
+in entity-community structure pose the strongest challenge in our study.
+Overall, this work aims at providing a systematic perspective on distribution
+shifts in TKG forecasting and to improve the understanding of the capabilities
+and limitations of current modelling architectures under this aspect.
+2 Related Work
+This section outlines common forecasting models, evaluation techniques and ro-
+bustness investigations in TKG forecasting and adjacent domains.
+
+===== PDF PAGE 3 =====
+Temporal Knowledge Graph Forecasting under Distribution Shifts 3
+TKG F orecasting Architectures.A wide range of architectures has been
+proposed for future link prediction in temporal knowledge graphs. They may be
+classified into recurrent approaches (e.g., RE-GCN [21], CEN [20]), rule-based
+approaches (e.g., T-Logic [24]), reinforcement learning variants (e.g., TimeTrav-
+eler [31]) and hybrid models (e.g., DiMNet [6], CognTKE [4]). All models are
+predominantly evaluated on empirical benchmark data. Consequently, relatively
+little is known about which temporal and structural mechanisms models success-
+fully capture, or how robustly they generalise under evolving data conditions.
+Evaluation in TKG F orecasting.Recent work has improved evaluation prac-
+tices for TKG forecasting. A recurrence-based baseline was introduced in [10],
+showing that simple repetition of past facts is surprisingly competitive, and that
+in several datasets state-of-the-art models fail to consistently outperform this
+baseline. In addition, the TGB 2.0 framework [9] provides standardised eval-
+uation protocols and datasets for large-scale comparisons of models. Despite
+these advances, evaluation is still largely centred on aggregate benchmark per-
+formance. This provides limited insight into the temporal and structural patterns
+that models actually learn. In single-relational temporal graph learning, recent
+work has begun to address this gap by directly probing model capabilities. Hayes
+et al. [15] show, for example, that several methods struggle to capture rather ba-
+sic temporal properties such as periodicity. Dizaji et al. [5] introduce a synthetic
+diagnostic benchmark for learning on temporal graphs and find that even on sim-
+ple synthetic graphs, models have difficulty capturing basic temporal structures.
+However, analogous analyses for TKG forecasting remain missing.
+Robustness to T emporal Distribution Shifts.Distribution shifts are well-
+established challenges in temporal and sequential learning, where the data dis-
+tribution, or the relationship between inputs and targets, changes over time [8].
+These challenges have been observed across a wide range of temporal modelling
+domains, including recommender systems [34], traffic forecasting [22], and pro-
+cess mining [17], where evolving user preferences, mobility patterns, business
+processes have motivated domain-specific strategies for detecting and adapting
+to distribution shifts. In classical time-series analysis, related phenomena have
+long been studied under the notions of nonstationarity, with extensive work on
+detecting shifts and adapting approaches accordingly [1,28]. More recently, deep
+time-series forecasting has also begun to explicitly address temporal distribution
+shifts, for example through reversible normalisation, adaptive recurrent architec-
+tures, and nonstationary Transformer variants [7,16,23]. Similar concerns have
+emerged in graph learning [18] with out-of-distribution benchmarks [12] and
+dynamic methods to study shifts in the spatio-temporal domain explicitly [35].
+In TKG forecasting, however, robustness to distribution shifts has received
+considerably less attention. The closest related works focus on continual- or in-
+cremental TKG completion, where models are updated as new events arrive
+and must retain previously acquired knowledge while adapting to the evolv-
+ing graph [25]. More recent work addresses this setting through adaptive replay
+mechanisms to mitigate catastrophic forgetting [36]. Despite considering tem-
+poral evolution and model adaptation, these studies target TKG completion
+
+===== PDF PAGE 4 =====
+4 K. Özdemir et al.
+rather than forecasting under controlled changes in the underlying DGP. Thus,
+it remains unclear which temporal and structural mechanisms current TKG fore-
+casting models rely on, and how robust they are when these mechanisms evolve.
+This W ork.The above gaps motivate the present work. We study robustness
+and adaptiveness in TKG forecasting under controlled distribution shifts. Via
+a synthetic TKG data generation tool that enables systematic manipulation
+of temporal properties, we generate controlled synthetic datasets and evaluate
+representative TKG forecasting architectures under shifting DGP conditions.
+3 Notation and Synthetic Data Design
+This section establishes necessary notational preliminaries as well as our syn-
+thetic TKG data generation framework.
+3.1 Notation and Background
+Letn e, nr, TPN. Denote withE“ t0, . . . , n e ´1utheentityset and withR“
+t0, . . . , nr ´1uthe relation set. Triplets of formps, r, oq, withs, oPE, rPRare
+referred to asfacts. Furthermore, defineT“ t1, . . . , Tuas the set of timestamps
+at which facts are recorded. In our work, we focus on non-self-referential facts
+(cf. Section A2) and devise thene, nr-induced space as theuniverse of factsΩ“
+tps, r, oq:s, oPE, rPR, s‰ou, with|Ω|“n rpn2
+e ´n eq. Within this setting,
+our work considers TKGs as discrete graph snapshot processpGtqtPT withG t :“
+tpt, s, r, oq |s, oPE, rPRu. Moreover, we exclude multigraph structures:
+@tPT,pr, rq PR 2 s.t.r‰ r:pt, s, r, oq PG t ñ pt, s, r, oq RG t. ViaI condition we
+denote the indicator function, equal to1if ‘condition’ holds and0otherwise.
+GivenpG tqtPT, the TKG forecasting objective entails predicting future times-
+tamped facts of the formpt‹, s, r, oqwheret ‹ ąT,rPR, ands, oPE. In this
+work, we considerentity forecasting, which focuses on predicting object or sub-
+ject entities for queries of typespt‹, s, r,?qandpt ‹,?, r, oq. This protocol reflects
+a common choice for assessing the capabilities of TKG forecasting methods [11].
+Typically, TKG forecasting is formulated as a ranking problem [13]: Given a
+query derived from a fact in the test or validation set, a model assigns plausibil-
+ity scores to candidate entities inEand ranks them accordingly.
+3.2 Synthetic Data Design
+To study model behaviour under controlled distributional structure, we define
+synthetic TKGs as time-indexed sampling processes over the universe of admissi-
+ble factsΩ. Our experimental design comprises three ablations, each isolating a
+distinct temporal-structural mechanism:recurrence,periodicity, andhomophily.
+Fact recurrence is a well-documented property of empirical TKG datasets [10].
+We therefore examine how well models exploit recurrent facts when this signal
+is isolated from other confounding factors. Periodicity captures seasonal regu-
+larities in temporal data and is a central concept in time series analysis [3]. In
+
+===== PDF PAGE 5 =====
+Temporal Knowledge Graph Forecasting under Distribution Shifts 5
+temporal networks, such patterns arise in diverse settings, e.g., in social inter-
+action data. Yet, they remain comparatively underexplored in temporal graph
+modelling [30]. We therefore include a periodicity variant to assess whether the
+models can recover seasonal fact patterns. Finally, we consider homophily, a
+fundamental mechanism in network science. Many real-world networks exhibit
+community structure, where entities interact preferentially with members of the
+same or related groups [27]. The homophily variant allows us to evaluate whether
+the models can capture such group-based interaction regularities. Importantly,
+for the above three variants, we investigate apersistent- and abreaksetting, re-
+spectively. The former aims at discovering whether prospective models are able
+to capture the variant-related signal, while the latter aims at discovering whether
+they are capable of adapting to a sudden distribution shift in the dataset.
+For each timestamptPT, letm t PNdenote the snapshot edge budget, with
+mt ď |Ω|. A snapshotG t is generated by samplingmt distinct triples fromΩ
+and recording them as timestamped factspt, s, r, oq. All variants can be described
+by a sampling weight functionwt. The probability mass function is
+ptps, r, oq “ wtps, r, oqř
+ps1,r1,o1qPΩ wtps1, r1, o1q .
+An observed snapshot is then obtained by samplingp t without replacement.
+The break setting is instantiated via abreak dateτ ‹, which indicates the first
+timestamp where the distribution shift comes to effect.
+Null.The null variant serves as the negative-control process. At each timestamp,
+all admissible triples receive identical weight
+wtps, r, oq “k, ką0.
+Consequently, each snapshot is sampled uniformly fromΩ, subject only to the
+fixed edge budget. Note that systematic performance above a random-ranking
+reference on data of this variant cannot be attributable to a meaningful signal
+in the DGP, but rather to, e.g., finite-sample effects or evaluation-set structure.
+Recurrence.The recurrence variant introduces dependence on previously ob-
+servedfacts.Foratriplex“ ps, r, oq PΩ,therecurrence statebeforetimestampt
+is represented by a history score with exponential decay parameterδP p0,1s:
+htpxq “ ř
+τăt δt´τ Itpτ,s,r,oqPGτ u. The sampling weight is then given by
+wtpxq “exppρh tpxqq, ρě0,
+whereρcontrols the strength of the recurrence signal. As such, triples that have
+appeared previously receive increased sampling probability in future snapshots.
+In the persistent variant, the recurrence state evolves only through the ac-
+cumulation and decay of past observations. In the break variant, the recur-
+rence strength may change, i.e.,ρpre can differ fromρpost. Moreover, the mem-
+ory state may be partially reset at the break dateτ‹: letBpxq „Berppqfor
+pP r0,1s. Then, once at the break timestamp, the history is modified via
+hτ ‹ pxq “Bpxqh τ ‹´1pxq, xPΩ. Facts whereB“0lose their accumulated
+
+===== PDF PAGE 6 =====
+6 K. Özdemir et al.
+recurrence score, while facts withB“1retain it. After the reset, the recurrence
+state again evolves according to the same update rule. This variant tests whether
+forecasting models exploit persistence in fact occurrence and whether they adapt
+when part of the historical recurrence information is lost.
+Homophily .The homophily variant introduces community structures in the
+entity spaceE. LetKPNdenote the number of latent classes and letc t :EÑ
+1, . . . , Kassign each entity to a class at timestampt. The sampling weight of a
+triple then depends on whether its subject and object belong to the same class:
+wtps, r, oq “exp
+`
+γI tctpsq“ctpoqu
+˘
+, γě0.
+Forγ“0, the process reduces to uniform sampling overΩ. Forγą0, triples
+connecting entities in the same latent class receive larger sampling weight than
+cross-class triples. Relations are not class-specific in this variant; the signal is
+carried by the induced block structures over entities.
+In the persistent setting, the class assignment is time-invariant, i.e.,ctpeq “
+cpeq,ePE, tPT. In the break setting, the homophily strengthγmay change
+fromγ pre toγ post, and the latent class allocation may also do so atτ ‹. In
+that sense, there are two class mapscpre andc post such thatc t “c preIttăτ ‹u `
+cpostIttěτ ‹u. The number of classes remainsK, but a part of the partition ofEis
+reorganised at the shift, which enables the effect of a changing entity community
+structure. Notably, extreme choices ofKrecover the null data. IfK“1, all
+admissible triples connect entities within the same class, so all triples receive the
+same weightexppγq. IfK“n e and each entity forms its own class, thens‰o
+impliesc tpsq ‰c tpoq, so all admissible triples receive weight1.
+Periodicity .The periodicity variant introduces periodical, time-dependent vari-
+ations in the fact-sampling behaviour for each snapshot. LetL“ tH, L, Nu
+denote a finite set of temporal signal labels, whereHandLcorrespond to re-
+stricted signal supports andNdenotes the null support. ForℓPL, letE ℓ ĎE
+andR ℓ ĎRdefine the entity and relation subsets associated with signal labelℓ.
+The corresponding support isΩ ℓ “ tps, r, oq PE ℓ ˆR ℓ ˆE ℓ :s‰ou. The null
+label uses the full admissible universe,ΩN “Ω. Denoting withL q “ Śq
+i“1 L
+theq-fold cartesian product of the label set, temporal variation is induced by a
+sequenceπPL q. At a timestampt, the assigned label isℓt “π 1`ppt´1qmodqq ,
+and the corresponding sampling spaceΩℓt. The sampling weights are given by
+wtps, r, oq “I tps,r,oqPΩℓt u.
+Thus, conditional on the active temporal phase, all admissible triples insideΩℓt
+are equiprobable, whereas triples outside this space cannot be sampled.
+The break setting is established as follows: the periodic mechanism changes
+at a shift timestampτ ‹ PTfrom one regime into another. Specifically, for the
+break setting, a regimegcan admit two states:gP tpre,postu. Each regime has
+its own periodic label sequenceπg “ pπ g
+1 , . . . , πg
+qg q, whereqg denotes the regime’s
+period length. The active regime at timestamptisgptq “pre˚I ttăτ ‹u `post˚
+Ittěτ ‹u. Within the active regime, the label is obtained by cycling through the
+
+===== PDF PAGE 7 =====
+Temporal Knowledge Graph Forecasting under Distribution Shifts 7
+corresponding periodic sequenceℓt “π gptq
+1`ppt´1qmodq gptqq. The resulting sampling
+space attimestamptis then givenbyΩ gptq
+ℓt
+. Thus,the breakmaychange boththe
+periodic pattern and the signal induced by the sampling space shift. The pre- and
+post-break sampling spaces may differ in size and composition with the following
+caveat: we impose a nesting relation between the corresponding pre- and post-
+break supports when the induced sub-space sizes differ. This means thatΩpre
+ℓ Ď
+Ωpost
+ℓ if|Ω pre
+ℓ |ď|Ω post
+ℓ |and vice-versa. This makes the break interpretable as a
+controlled expansion or contraction of the signal subspace. An example pattern
+is presented in Figure 1, whereq“4for all regimes andπpre “ pH, L, N, Lqand
+πpost “ pN, H, L, Lqwith both sub-spacesH, Lexpanding post-break.
+t
+t+1t+2t+3t+4t+5t+6t+7
+10 8
+10 7
+10 6
+10 5
+10 4
+1/ g
+lt
+H
+L
+N
+L
+H
+L
+N
+L
+Pre-Break
+t
+t+1t+2t+3t+4t+5t+6t+7
+N
+H
+L L
+N
+H
+L L
+Post-Break
+Fig.1: Schematical periodic pattern of three signal types, measured by inverse
+subspace-sampling size.
+4 Modelling Setup and Evaluation
+This section defines the setup used to assess TKG forecasting methods on the
+proposedsyntheticdatasets.Wefirstintroducethecommondataset-andvariant-
+specific parameters used in the experiments as well as the evaluation protocol.
+We note that the chosen parameters constitute exemplary configurations and
+may, up to the interested reader’s preferences, be altered to varying degrees.
+Finally, we specify the link-prediction architectures and baselines included in
+the comparison before defining an oracle reference model that scores candidates
+using the known data-generating process. The Code is available on GitHub3.
+4.1 Data- and Evaluation Protocol
+All synthetic datasets usene “2500entities,n r “16relations, andT“100
+timestamps. Excluding self-referential facts yields|Ω| “9996ˆ10 4 admissible
+facts. Also, we devise anobservation ratioof10 ´4 (cf. Section A3 for details),
+suchthateachdatasetcontains9996factsintotal,whichwesimplifytom t “100
+facts per snapshot (i.e., our edge budget). We fix break events at timestamp
+τ ‹ “67to ensure that the models have seen some (3), but not many events after
+τ ‹ during training. Subsequent hyperparameters are elaborated in Section A4.
+3 https://github.com/konradoezdemir/shifting-tkg, framework and experiment setup.
+
+===== PDF PAGE 8 =====
+8 K. Özdemir et al.
+Recurrence.The recurrence variants deploy a decay parameter ofδ“0.95
+and recurrence strengthρ“7.5for both settings. In the break setting, atτ ‹,
+p“50%of the accumulated recurrence memory is reset.
+Homophily .The homophily variants useK“250latent entity classes, cor-
+responding to an average class size of10. The homophily strength is fixed at
+γ“7.5for both settings. At breakτ ‹,50%of the class structure is reorganised
+and, in our experiment, approx.42.31%of pre-break facts change their implied
+status (same-class to cross-class and cross-class to same-class).
+Periodicity .The periodicity variant uses labelsH,L, andN, whereHand
+Ldenote restricted signal supports andNrepresents the full universeΩ. The
+persistent setting follows the patternπ“ pH, L, N, Lq. Here,Hsupport entails
+nH
+e “30entities andn H
+r “2relations, whileLentailsn L
+e “45andn L
+r “4. The
+break setting initially follows the same pattern and support configuration as the
+persistent one. Atτ‹, the pattern changes toπpost “ pN, H, L, Lq, preserving the
+frequency of each label while altering their temporal ordering. Simultaneously,
+the support sizes are expanded: theHsubspace increases tonH
+e “90andn H
+r “8
+and theLsubspace ton L
+e “60andn L
+r “4. Figure 1 illustrates the patterns.
+Evaluation Protocol.We evaluate model performance in a single-step setting,
+closely following the protocol outlined in TGB 2.0 [9]. We split each dataset
+into a train-, validation-, and test set with a70 : 15 : 15ratio. Following [9],
+the dataset preprocessing adds inverse edges so that both tail and head predic-
+tion can be evaluated in a tail-prediction format. Overall, we report our findings
+(mean and standard deviation across five runs) via the time-aware Mean Recip-
+rocal Rank (MRR) and the proportion of true facts correctly assigned within the
+firstkPNpositions (Hits@k). However, tie handling differs from TGB 2.0: When
+multiple entities receive the same score, we do not assign mean ranks. Instead,
+we calculate the expected rank of all tied scores given a uniform sampling ap-
+proach [32]. The chief reason lies in the nature of our oracle (cf. Section 4.3) and
+the associated high likelihood of many candidate entities being scored equally,
+yielding occurrences of large, grouped ties. For models producing a continuous
+score (e.g., RE-GCN), this should de-facto equate the mean-rank tie handle.
+4.2 Link Prediction Architectures
+In our experiments, we compare representative methods spanning the major
+classes of TKG forecasting architectures that we described in Section 24: RE-
+GCN [21], TLogic [24], TimeTraveler [31], DiMNet [6], and CognTKE [4], as well
+as two heuristic baselines: The single-relational EdgeBank [29], which we modify
+to the multi-relational setting by incorporating relation types into stored facts;
+we refer to this variant asEdgeBank-RX. In addition, we include the Recurrency
+Baseline [10]. Finally, we report random guessing as a lower-bound, and our
+oracle scorer as an upper-bound reference, which we detail below.
+4 Please find information on all hyperparameters in Appendix A1.
+
+===== PDF PAGE 9 =====
+Temporal Knowledge Graph Forecasting under Distribution Shifts 9
+4.3 Oracle Reference
+We introduce an oracle scorer that enables comparisons across datasets, even
+when they differ in test sets or underlying sampling distributions. This reference
+modelknowsthe DGP and does therefore not learn from data. Specifically, it
+has access to the probabilities that were used to generate the data, but does not
+know which edge was sampled at a particular timestamp, except insofar as this
+is encoded in the past when the generator itself is history-dependent. In doing
+so, it represents an upper bound of capturable signalin distribution, i.e., over
+many runs. Concretely, for each tail-prediction querypt, s, r,?q, the oracle scores
+all candidates using the true data variant generation weights at timestampt.
+For a candidate objecto, it constructsxo “ ps, r, oqand assigns the score
+scoretpxoq “logw tpxoq ´log
+ÿ
+x1PΩ
+wtpx1q,
+where the logarithm is used to expand the scoring range, although any strictly
+monotonic transformation would preserve the ranking.
+5 Results
+This section presents our experimental results, assessing the TKG forecasting
+models across all three data variants in both persistent and break settings.
+Recurrence.For the recurrence variant (cf. Table 1), the persistent setting
+demonstrates that the injected signal is recoverable by most models. Specifically,
+all models except DiMNet reach at least 90% of the oracle reference, indicating
+that the persistent recurrence mechanism is well aligned with models capable of
+exploiting repeated historical facts, including simple memory-based methods.
+Table 1: Recurrence results: MRRs are mean (s.d.) over five runs, in percent.
+Persistent Break
+Model MRR (s.d.) %Oracle MRR MRR (s.d.) %Oracle MRR
+Oracle20.25 (0.00) 100.00 16.70 (0.00) 100.00
+Random 0.34 (0.00) 1.68 0.34 (0.00) 2.04
+CognTKE 20.23 (0.03) 99.89 16.53 (0.23) 98.94
+DiMNet 15.95 (0.05) 78.77 12.20 (0.41) 73.04
+EdgeBank-RX 19.04 (0.00) 94.03 15.80 (0.00) 94.59
+RecurrencyBaseline 20.38 (0.00) 100.62 16.35 (0.00) 97.87
+RE-GCN 18.40 (0.31) 90.87 13.90 (0.78) 83.20
+TimeTraveler 19.61 (0.59) 96.82 15.71 (0.36) 94.08
+TLogic 18.95 (0.27) 93.57 12.94 (0.68) 77.49
+The break setting changes this picture. Since the oracle reference itself de-
+creases from 20.25 to 16.70 MRR, absolute MRR drops should not be inter-
+preted directly as losses in relative signal recovery. Oracle-normalised scores
+show that CognTKE, the Recurrency Baseline, EdgeBank-RX, and TimeTrav-
+eler remain close to the oracle reference, achieving comparable performance as
+
+===== PDF PAGE 10 =====
+10 K. Özdemir et al.
+in the persistent setting. In contrast, particularly the performances of RE-GCN
+and TLogic drop substantially. As a result, the recurrence break primarily distin-
+guishes methods that appear more robust to changes in the recurrence set from
+those whose temporal representations or rule structures appear less adaptive.
+The strong performance of both recurrence-based baselines5 (EdgeBank-RX
+and RecurrencyBaseline) further illustrates that, in recurrence-dominated data,
+simple repetition of facts can be highly competitive with more complex neural
+architectures; this finding is consistent with insights from related work [10].
+Homophily .For the homophily variant (cf. Table 2), the persistent setting ex-
+hibits a different model hierarchy. The best-performing methods are DiMNet,
+TimeTraveler, and CognTKE, reaching oracle reference scores of up to 88%.
+While RE-GCN and TLogic show mediocre performances, the two recurrency-
+based methods clearly fall behind with scores of only 4.8% and 6.2%. This sug-
+geststhatthehomophilysignalcannotbeeffectivelycapturedthroughrecurrence-
+based mechanisms and instead appears to require models to learn the latent
+community structure underlying the graph.
+Table 2: Homophily results. MRRs are mean (s.d.) over five runs, in percent.
+Persistent Break
+Model MRR (s.d.) %Oracle MRR MRR (s.d.) %Oracle MRR
+Oracle27.37 (0.00) 100.00 27.27 (0.00) 100.00
+Random 0.34 (0.00) 1.24 0.34 (0.00) 1.25
+CognTKE 21.55 (0.28) 78.73 16.02 (0.23) 58.77
+DiMNet 23.99 (0.95) 87.65 12.97 (0.50) 47.55
+EdgeBank-RX 1.71 (0.00) 6.23 1.69 (0.00) 6.18
+RecurrencyBaseline 1.32 (0.00) 4.83 1.35 (0.00) 4.96
+RE-GCN 17.57 (0.35) 64.20 9.86 (0.12) 36.16
+TimeTraveler 22.83 (0.73) 83.42 14.89 (1.06) 54.60
+TLogic 10.81 (0.50) 39.50 6.20 (0.29) 22.75
+In the break setting, the oracle reference remains nearly unchanged, whereas
+model performances degrade substantially. Thus, compared to the persistent set-
+ting, the homophily break disproportionately affects methods relying on stable
+structural or temporal assumptions. For example, DiMNet drops from 88% of
+oracle MRR in the persistent setting to only 48% after the break. We conjecture
+the following properties to hold accountability for this observation: DiMNet ex-
+plicitly models a stable factor intended to capture the node evolution without
+deviating from the node’s steady-state characteristics and intrinsic properties in
+the data [6]. Moreover, a disentangle-component is included to separate active
+and stable features. While the stable features seem beneficial in the persistent
+setting, the break (partially) obstructs this condition of stability, likely reducing
+the alignment between the learned stable factor and the true underlying data
+distribution and thus leading to degraded performance.
+5 Notably, the Recurrency Baseline slightly exceeds the oracle reference in the persis-
+tent setting: given the sampling-based nature of the underlying prediction task, such
+outcomes may occasionally occur. Oracle scores should therefore not be interpreted
+as strict upper bounds, but rather as upper bounds in distribution.
+
+===== PDF PAGE 11 =====
+Temporal Knowledge Graph Forecasting under Distribution Shifts 11
+In contrast, CognTKE shows comparatively strong robustness, likely due to
+this particular model design choice: For any given query, instead of relying on
+fixed entity embeddings, CognTKE dynamically constructs temporal reasoning
+graphs [4]. Nevertheless, its remaining performance drop indicates that its path
+retrieval mechanism and reasoning components still depend on historical rela-
+tional patterns which are disrupted at break timeτ‹.
+Overall, the homophily break setting represents a challenging structural shift
+in which no model preserves more than a moderate fraction of the oracle signal,
+highlighting limited robustness to changes in entity-class assignments.
+Periodicity .For the periodicity variant (cf. Table 3), the persistent setting is
+highly accessible to most models. CognTKE, DiMNet, the Recurrency Baseline,
+and RE-GCN all achieve near-oracle performance. The remaining three methods
+fall behind, yet still attain at least 84%.
+Table 3: Periodicity results. MRRs are mean (s.d.) over five runs, in percent.
+Persistent Break
+Model MRR (s.d.) %Oracle MRR MRR (s.d.) %Oracle MRR
+Oracle8.30 (0.00) 100.00 5.83 (0.00) 100.00
+Random 0.34 (0.00) 4.10 0.34 (0.00) 5.83
+CognTKE 8.24 (0.26) 99.30 5.36 (0.19) 91.96
+DiMNet 8.20 (0.14) 98.77 4.85 (0.18) 83.24
+EdgeBank-RX 7.04 (0.00) 84.74 3.19 (0.00) 54.81
+RecurrencyBaseline 8.28 (0.00) 99.77 5.05 (0.00) 86.69
+RE-GCN 8.25 (0.26) 99.34 5.23 (0.29) 89.76
+TimeTraveler 7.59 (0.28) 91.46 5.17 (0.20) 88.71
+TLogic 7.72 (0.21) 93.00 4.43 (0.12) 75.96
+This indicates that the persistent periodic signal is comparatively easy to
+exploit, with model scores similar to those for the recurrence variant. We con-
+jecture this to be due to the fact that periodicity, in this design, can be roughly
+identified as a combination of recurrence and homophily: the seasonal pattern
+induces stable and repeatedly observable temporal regularities, and the disjoint
+sampling spaces induce community structure between entities. Under this pre-
+supposition and the observation that models that score well on the recurrency
+variant tend to do so for periodicity, too, it is plausible that the recurrence side
+is more dominant than the homophily side.
+Thestructuralbreakchangestheseasonalpatternaswellasthesignal-related
+subspace. It reduces the oracle reference from 8.30 to 5.83 MRR, which is pre-
+dominantly due to the fact that both signal sources’ subspaces expand after the
+break. Notably, all models lose oracle-normalised performance. While CognTKE
+achieves the strongest absolute break performance, EdgeBank-RX and Time-
+Traveler show the largest/smallest deterioration, respectively. To showcase per-
+formance across time, Figure 2 reports timestamp-level test MRR for the models
+in the persistent- and break setting, with the oracle depicted as a contiguous tra-
+jectory line. The figure primarily demonstrates that, across models, post-break
+performance follows the periodic structure more unevenly compared to the per-
+sistent setting. Moreover, periods indicated by theLsignal are recovered sub-
+
+===== PDF PAGE 12 =====
+12 K. Özdemir et al.
+stantially better than those dominated byH6. Overall, our results suggest that
+periodicity is broadly learnable under stationary conditions, but that changes in
+seasonal support expose the limitations of methods relying on fact repetition.
+86 88 90 92 94 96 98
+Timestamp
+0
+5
+10
+15
+20MRR (%)
+Persistent
+86 88 90 92 94 96 98
+Timestamp
+Break
+edgebank
+recurrency_baseline
+cogntke
+regcn
+dimnet
+timetraveler
+oracle
+N
+L
+L
+N
+H
+L
+L
+H
+Fig.2: MRR per test timestamp, averaged over five runs, for all methods and
+the oracle on the persistent (left) and break (right) periodicity variants. Dashed
+vertical lines indicate period-start. One period for each setting is annotated.
+6 Conclusion and Final Remarks
+This section outlines takeaways, limitations, and directions for future research.
+Conclusion.Acrossourexperiments,robustnessprovedhighlysignal-dependent:
+recurrence and periodicity were generally recoverable under stationary condi-
+tions, whereas structural breaks often led to substantial performance degrada-
+tion. Homophily-driven structure posed the greatest challenge, suggesting that
+latent community dynamics remain difficult for current architectures to capture.
+Overall, our results indicate that benchmark performance alone provides only
+a partial view of model capabilities and that controlled analyses of underlying
+DGPs can yield complementary insights into what models actually learn.
+Limitations.Our conclusions are necessarily tied to the design choices of this
+study. Recurrence, homophily, and periodicity were instantiated through specific
+mechanisms and break configurations, while parameters such as break points and
+observation ratios were selected to provide controlled and interpretable settings.
+Consequently, our findings should be viewed as evidence of relative robustness
+within the studied scenarios rather than general statements about TKG models.
+F uture W ork.Motivated by insights from network science and time series
+analysis, this work constitutes an initial step toward a systematic study of dis-
+tribution shifts in TKG forecasting. Future work could explore additional shift
+mechanisms, such as bursts of previously unseen entities, shifts in degree dis-
+tributions as well as interactions thereof. Another important direction concerns
+the investigation of gradual shifts instead of abrupt changes. More broadly, we
+envision controlled synthetic benchmarks that complement real-world datasets
+and enable principled evaluation of robustness under evolving DGPs.
+6 For the break setting, MRR scores grouped by signal can be found in Table A4.
+
+===== PDF PAGE 13 =====
+Temporal Knowledge Graph Forecasting under Distribution Shifts 13
+References
+1. Bai, J., Perron, P.: Estimating and testing linear models with multiple structural
+changes. Econometrica66(1), 47–78 (1998)
+2. Blöcker, C., Rosvall, M., Scholtes, I., West, J.D.: Deep graph learning will stall
+without network science. arXiv preprint arXiv:2502.01177 (2026)
+3. Box, G.E., Jenkins, G.M., Reinsel, G.C., Ljung, G.M.: Time series analysis: fore-
+casting and control, pp. 305–351. John Wiley & Sons (2015)
+4. Chen, W., Wu, Y., Wu, S., Zhang, Z., Liao, M., Lin, Y., Wan, H.: Cogntke: A cog-
+nitive temporal knowledge extrapolation framework. In: Proceedings of the AAAI
+Conference on Artificial Intelligence. vol. 39, pp. 14815–14823 (2025)
+5. Dizaji, A., Tjandra, B.A., Hamidi, M., Huang, S., Rabusseau, G.: T-grab: A syn-
+thetic diagnostic benchmark for learning on temporal graphs. In: Proceedings of
+the 32nd ACM SIGKDD Conference on Knowledge Discovery and Data Mining V.
+1. pp. 2628–2639 (2026)
+6. Dong, H., Qiao, Z., Ning, Z., Hao, Q., Du, Y., Wang, P., Zhou, Y.: Disentangled
+multi-span evolutionary network against temporal knowledge graph reasoning. In:
+Findings of the Association for Computational Linguistics: ACL 2025. pp. 12697–
+12707 (2025)
+7. Du,Y.,Wang,J.,Feng,W.,Pan,S.J.,Qin,T.,Xu,R.,Wang,C.:Adarnn:Adaptive
+learning and forecasting of time series. In: CIKM. pp. 402–411. ACM (2021)
+8. Gama, J.a., Žliobaite, I., Bifet, A., Pechenizkiy, M., Bouchachia, A.: A survey on
+concept drift adaptation. ACM Comput. Surv.46(4) (Mar 2014)
+9. Gastinger, J., Huang, S., Galkin, M., Loghmani, E., Parviz, A., Poursafaei, F.,
+Danovitch, J., Rossi, E., Koutis, I., Stuckenschmidt, H., Rabbany, R., Rabusseau,
+G.: Tgb 2.0: A benchmark for learning on temporal knowledge graphs and hetero-
+geneous graphs. In: Advances in Neural Information Processing Systems. vol. 37,
+pp. 140199–140229. Curran Associates, Inc. (2024)
+10. Gastinger, J., Meilicke, C., Errica, F., Sztyler, T., Schuelke, A., Stuckenschmidt,
+H.: History repeats itself: a baseline for temporal knowledge graph forecasting.
+In: Proceedings of the Thirty-Third International Joint Conference on Artificial
+Intelligence. pp. 4016–4024 (2024)
+11. Gastinger, J., Sztyler, T., Sharma, L., Schuelke, A., Stuckenschmidt, H.: Com-
+paring apples and oranges? On the evaluation of methods for temporal knowledge
+graph forecasting. In: Joint European Conference on Machine Learning and Knowl-
+edge Discovery in Databases (ECML PKDD). pp. 533–549 (2023)
+12. Gui, S., Li, X., Wang, L., Ji, S.: Good: A graph out-of-distribution benchmark. In:
+Koyejo, S., Mohamed, S., Agarwal, A., Belgrave, D., Cho, K., Oh, A. (eds.) Ad-
+vances in Neural Information Processing Systems. vol. 35, pp. 2059–2073. Curran
+Associates, Inc. (2022)
+13. Han, Z.: Relational learning on temporal knowledge graphs. Phd thesis, Lud-
+wig–Maximilians–University, Munich, Germany (2022)
+14. Han, Z., Chen, P., Ma, Y., Tresp, V.: Explainable subgraph reasoning for forecast-
+ing on temporal knowledge graphs. In: 9th International Conference on Learning
+Representations (ICLR) (2021)
+15. Hayes, A.J., Schumacher, T., Strohmaier, M.: What do temporal graph learning
+models learn? arXiv preprint arXiv:2510.09416 (2025)
+16. Kim, T., Kim, J., Tae, Y., Park, C., Choi, J., Choo, J.: Reversible instance nor-
+malization for accurate time-series forecasting against distribution shift. In: ICLR
+(2022)
+
+===== PDF PAGE 14 =====
+14 K. Özdemir et al.
+17. Kirchdorfer, L., Özdemir, K., van der Aa, H., Stuckenschmidt, H.: Arrival times
+in dynamic environments: modeling, evaluation, and benchmarking for business
+process simulation. Process Sci.3(1), 9 (2026)
+18. Li, H., Wang, X., Zhang, Z., Zhu, W.: Out-of-distribution generalization on graphs:
+A survey. IEEE Trans. Pattern Anal. Mach. Intell.47(11), 10490–10512 (2025)
+19. Li, X.V., Sanna Passino, F.: Findkg: Dynamic knowledge graphs with large lan-
+guage models for detecting global trends in financial markets. In: Proceedings of
+the 5th ACM International Conference on AI in Finance. pp. 573–581 (2024)
+20. Li,Z.,Guan,S.,Jin,X.,Peng,W.,Lyu,Y.,Zhu,Y.,Bai,L.,Li,W.,Guo,J.,Cheng,
+X.: Complex evolutional pattern learning for temporal knowledge graph reasoning.
+In: Proceedings of the 60th annual meeting of the association for computational
+linguistics (volume 2: short papers). pp. 290–296 (2022)
+21. Li, Z., Jin, X., Li, W., Guan, S., Guo, J., Shen, H., Wang, Y., Cheng, X.: Tem-
+poral knowledge graph reasoning based on evolutional representation learning. p.
+408–417. SIGIR ’21, Association for Computing Machinery, New York, NY, USA
+(2021)
+22. Liu, Q., Sun, S., Liang, Y., Xu, X., Liu, M., Bilal, M., Wang, Y., Li, X., Zheng,
+Y.: REFOL: resource-efficient federated online learning for traffic flow forecasting.
+IEEE Trans. Intell. Transp. Syst.26(2), 2777–2792 (2025)
+23. Liu, Y., Wu, H., Wang, J., Long, M.: Non-stationary transformers: Exploring the
+stationarity in time series forecasting. In: NeurIPS (2022)
+24. Liu, Y., Ma, Y., Hildebrandt, M., Joblin, M., Tresp, V.: Tlogic: Temporal logical
+rules for explainable link forecasting on temporal knowledge graphs. In: Proceed-
+ings of the AAAI conference on artificial intelligence. vol. 36, pp. 4120–4127 (2022)
+25. Mirtaheri, M., Rostami, M., Galstyan, A.: History repeats: Overcoming catas-
+trophic forgetting for event-centric temporal knowledge graph completion. In:
+Rogers, A., Boyd-Graber, J., Okazaki, N. (eds.) Findings of the Association for
+Computational Linguistics: ACL 2023 (Jul 2023)
+26. Mouton,N.,Louw,G.,Strydom,G.:Restructuringandmergersofthesouthafrican
+post-apartheid tertiary system (1994-2011): A critical analysis. Journal of Interna-
+tional Education Research9(2), 127 (2013)
+27. Newman, M.: Networks, pp. 226–241. Oxford University Press (07 2018)
+28. Pesaran, M.H., Pettenuzzo, D., Timmermann, A.: Forecasting time series subject
+to multiple structural breaks. The Review of Economic Studies73(4), 1057–1084
+(10 2006)
+29. Poursafaei, F., Huang, S., Pelrine, K., Rabbany, R.: Towards better evaluation for
+dynamic link prediction. Advances in Neural Information Processing Systems35,
+32928–32941 (2022)
+30. Qin, H., Li, R.H., Wang, G., Qin, L., Cheng, Y., Yuan, Y.: Mining periodic cliques
+in temporal networks. In: 2019 IEEE 35th International Conference on Data En-
+gineering (ICDE). pp. 1130–1141. IEEE (2019)
+31. Sun, H., Zhong, J., Ma, Y., Han, Z., He, K.: Timetraveler: Reinforcement learning
+for temporal knowledge graph forecasting. In: Proceedings of the 2021 conference
+on empirical methods in natural language processing. pp. 8306–8319 (2021)
+32. Sun, Z., Vashishth, S., Sanyal, S., Talukdar, P., Yang, Y.: A re-evaluation of knowl-
+edge graph completion methods. In: Proceedings of the 58th annual meeting of the
+association for computational linguistics. pp. 5516–5522 (2020)
+33. Sun, Z., Qu, X., Yang, Y., Song, C., Li, D., Jiang, Z., Zhang, R.: Temporal knowl-
+edge graph reasoning with reinforcement learning for clinical gastritis prediction.
+In: Proceedings of the 2024 10th International Conference on Communication and
+
+===== PDF PAGE 15 =====
+Temporal Knowledge Graph Forecasting under Distribution Shifts 15
+Information Processing. ICCIP ’24, Association for Computing Machinery, New
+York, NY, USA (2025)
+34. Tahmasbi, H., Jalali, M., Shakeri, H.: TSCMF: temporal and social collective ma-
+trix factorization model for recommender systems. J. Intell. Inf. Syst.56(1), 169–
+187 (2021)
+35. Zhang, Z., Wang, X., Zhang, Z., Li, H., Qin, Z., Zhu, W.: Dynamic graph neural
+networks under spatio-temporal distribution shift. In: NeurIPS (2022)
+36. Zhang, Z., Chen, W., Lin, Y., Wan, H.: A generative adaptive replay continual
+learning model for temporal knowledge graph reasoning. In: ACL (1). pp. 10964–
+10977. Association for Computational Linguistics (2025)
+
+===== PDF PAGE 16 =====
+16 K. Özdemir et al.
+Appendix
+A1 Model Parametrisations and Optimisation Regimes
+In the following, we provide an overview of the training and fine-tuning regimes
+used for the benchmark models. Hyperparameter tuning was performed as a grid
+search: candidate configurations were selected by validation MRR, while test
+evaluation was disabled during tuning and reserved for the final concrete model
+runs. Importantly, the hyperparameters are mainly selected from the ranges
+specified in the original papers and code repositories. Unless explicitly listed in
+the tuning grid in Table A1, all model parameters were kept fixed at the defaults.
+RE-GCN.RE-GCN was trained with the ConvTransE decoder and UVR-GCN
+encoder, using 200 hidden dimensions, 100 bases, dropout0.2, learning rate10´3,
+gradient clipping at1.0, and early stopping with patience 20 over 50 epochs. Tun-
+ing varied the number of recurrent layersnlayers P t1,2uand the temporal history
+lengthP t1,2,3,4,5,10,15u, applied jointly to train- and evaluation history.
+TLogic.TLogic was run as a rule-based baseline with minimum confidence
+0.01, minimum body support 2, and separate score parametersλandα. The
+tuning grid varied the number of walkst10,100,200u, transition distribution
+texp,unifu, rule lengthstr1,2,3su, temporal windowt10,50,0u, top-kP t10,20u,
+αP t0,0.5,1u, andλP t0.1,0.5,1u.
+Timetraveler.TimeTraveler used dynamic entity embeddings, path length 3,
+beam size 100, entity dimension 80, relation/state/hidden dimension 100, and
+time dimension 20. It was trained for up to 50 epochs with batch size 512,
+learning rate10 ´3, gradient clipping at 10, and patience 20. Tuning varied only
+the maximum action numberP t30,50,60u.
+Recurrency baseline.The recurrency baseline used a window of 0 with bothψ
+andξscoring components enabled. The default fallback values wereλ ψ “0.1
+andα“0.99999. Its tuning regime activated learning of bothλ ψ andαon the
+validation split, using the runner’s internal grids, while leaving the rest of the
+scoring setup fixed.
+DimNet.DiMNet used 128inputdimensions,top-k“50, TransE messages, PNA
+aggregation, shortcut connections, layer normalisation, RReLU activation, and
+dropout0.2. It was trained for up to 50 epochs with learning rate10´3, weight
+decay10 ´4, gradient clipping at1.0, and patience 20. Tuning varied history
+lengtht10,2,5u, number of layerst1,3u, and number of attention headst1,4u.
+CognTKE.CognTKE was run with the TRED_GNN20 architecture, using 3
+layers, a temporal window size of 10, hidden dimension 64, maximum global
+window size 5000, attention dimension 5, IDD activation, dropout0.25, time
+dimension 16, and regularisation parameterλ“0.00012. It was trained for up
+to 50 epochs with batch size 128, learning rate5ˆ10 ´3, gradient clipping at
+1.0, and early stopping with patience 20.
+Table A1 details the selected hyperparameter configurations and their results.
+
+===== PDF PAGE 17 =====
+Temporal Knowledge Graph Forecasting under Distribution Shifts 17
+Table A1: Validation-selected hyperparameter configurations used for experi-
+ments. Regime abbreviations: H-P/H-B = Homophily Persistent/Break, R-P/R-
+B = Recurrence Persistent/Break, P-P/P-B = Periodicity Persistent/Break.
+Model Regime Val. MRR Selected parameters
+RE-GCN H-P 0.1679his_len=2, n_ly=2
+RE-GCN H-B 0.0916his_len=1, n_ly=2
+RE-GCN R-P 0.1601his_len=10, n_ly=1
+RE-GCN R-B 0.1114his_len=15, n_ly=1
+RE-GCN P-P 0.0929his_len=10, n_ly=1
+RE-GCN P-B 0.0507his_len=4, n_ly=2
+DiMNet H-P 0.2481his_len=5, n_head=4,
+n_ly=1
+DiMNet H-B 0.1237his_len=10, n_head=4,
+n_ly=1
+DiMNet R-P 0.1614his_len=2, n_head=1,
+n_ly=1
+DiMNet R-B 0.1110his_len=5, n_head=1,
+n_ly=3
+DiMNet P-P 0.0950his_len=10, n_head=1,
+n_ly=1
+DiMNet P-B 0.0497his_len=5, n_head=4,
+n_ly=1
+TimeT H-P 0.2214max_action_n=30
+TimeT H-B 0.1239max_action_n=30
+TimeT R-P 0.1661max_action_n=50
+TimeT R-B 0.1209max_action_n=50
+TimeT P-P 0.0894max_action_n=50
+TimeT P-B 0.0499max_action_n=30
+TLogic H-P 0.0954α=0,λ=0.1, n_walks=200,
+top_k=10, t_distr=exp,
+win=0
+TLogic H-B 0.0461α=0.5,λ=0.5, n_walks=200,
+top_k=10, t_distr=unif,
+win=0
+TLogic R-P 0.1604α=0,λ=0.1, n_walks=200,
+top_k=10, t_distr=unif,
+win=10
+TLogic R-B 0.1147α=0,λ=0.1, n_walks=10,
+top_k=10, t_distr=exp,
+win=10
+TLogic P-P 0.0930α=1,λ=0.1, n_walks=200,
+top_k=20, t_distr=unif,
+win=50
+Continued on next page
+
+===== PDF PAGE 18 =====
+18 K. Özdemir et al.
+Model Regime Val. MRR Selected parameters
+TLogic P-B 0.0462α=1,λ=0.1, n_walks=200,
+top_k=20, t_distr=exp,
+win=50
+RecBL H-P 0.0187learn_α=true,
+learn_λ_psi=true
+RecBL H-B 0.0103learn_α=true,
+learn_λ_psi=true
+RecBL R-P 0.1699learn_α=true,
+learn_λ_psi=true
+RecBL R-B 0.1240learn_α=true,
+learn_λ_psi=true
+RecBL P-P 0.0995learn_α=true,
+learn_λ_psi=true
+RecBL P-B 0.0555learn_α=true,
+learn_λ_psi=true
+A2 Self-referential Facts
+As indicated via Table A2, facts where the subject- and object entity coincide
+tend to occur quite rarely and, at times, not at all. For this reason, we make the
+simplifying assumption of excluding such observations throughout our experi-
+ments for representative- and ease-of-modelling purposes. The incorporation of
+such facts may of course be pursued by the interested reader.
+Table A2: Self-referential facts across real temporal knowledge graph datasets.
+Dataset#obs Self-ref. facts Self-ref. pct
+ICEWS18 468,558 00.0000%
+ICEWS14 90,730 10.0011%
+WIKI 669,934 790.0118%
+YAGO 201,089 00.0000%
+MEAN 357,577.75 200.0032%
+A3 Observation Ratio Groundwork
+As a guardrail for our data generation mechanism, we leverage anobservation ra-
+tio, which we lay out as the ratio of seen vs. possible facts across all timestamps.
+In principle, we assume data to be non-self-referential and calculate the size of
+the induced universe of fact triplets via|Ω| “nrpn2
+e ´n eq. Dividing the number
+of observations of a real dataset across all timestamps by this factor yields a
+heuristic-type estimate for our synthetic data size. This estimate, in combina-
+tion withn e, nr being set a-priori, allows for the calculation of the number of
+observations relative to the fact universe. For example, in YAGO,|Ω|amounts
+
+===== PDF PAGE 19 =====
+Temporal Knowledge Graph Forecasting under Distribution Shifts 19
+to1.128ˆ10 9. The number of observations in the dataset lies at201089, yielding
+an observation ratio of1.78211ˆ10 ´4. The approximate mean ratio over a set
+of well-established TKGs (cf. [21] for base statistics) is approx.10´4, as shown
+in Table A3. Therefore, in this work, we set the total number of observations for
+a dataset as the product of this ratio with the size of the fact universe|Ω|.
+Table A3: Dataset characteristics and observation ratio.
+Dataset#obsn e nr |Ω|Obs. ratio
+ICEWS18 468,558 23,033 256 135,806,990,3363.45018ˆ10 ´6
+ICEWS14 90,730 6,869 230 10,850,547,1608.36179ˆ10 ´6
+ICEWS05-15 461,329 10,094 251 25,571,564,2421.80407ˆ10 ´5
+WIKI 669,934 12,554 24 3,782,168,6881.77130ˆ10 ´4
+YAGO 201,089 10,623 10 1,128,375,0601.78211ˆ10 ´4
+GDELT 2,278,405 7,691 240 14,194,509,6001.60513ˆ10 ´4
+MEAN 695,007.5 11,810.7 168.5 31,889,025,847.79.09511ˆ10 ´5
+A4 On Hyperparameters for the TKG Generator
+The hyperparameters of each data variant affect the experiments in two related
+ways: they determine the strength of the intended signal and, within this signal
+regime, the resulting forecasting difficulty. In the recurrence variant, for example,
+increasingρmakes historical facts dominate the sampling distribution. In the
+limitρÑ 8, this leads to near-deterministic resampling and therefore to a triv-
+ial forecasting task, with MRR values close to100%. Conversely, asρÑ0, the
+recurrence signal vanishes. Hence, useful parameter choices lie in an admissible
+range inR ` where signal strength and forecasting difficulty remain balanced.
+Preliminary experiments indicated thatρ“7.5provides a suitable represen-
+tative of this range. The hyperparameters of the remaining simulation variants
+were chosen according to the same principle. Since the results depend on these
+choices, we aim at systematic analyses regarding the sensitivity of both the gen-
+erated data distributions and model performance to the selected parameters for
+future work.
+A5 Additional Results
+Here, we provide additional results that accompany our main paper. Table A4
+shows the MRR results for the periodicity dataset under the break variant, sep-
+arated for the two signals H and L. Further, Tables A6–A8 show the Hits@k
+results, and Table A5 reports the runtimes. Experiments were run on a sys-
+tem encompassing an NVIDIA A40 (48GB VRAM) and an AMD EPYC 7713P
+(2GHz@64 Cores, 128 Threads) with 512GB of RAM.
+
+===== PDF PAGE 20 =====
+20 K. Özdemir et al.
+Table A4: Ablation – Periodicity, break variant: test MRR by active signal pat-
+tern. Scores are mean (standard deviation) over five runs, in percent.
+Model H MRR (s.d.) H %Oracle L MRR (s.d.) L %Oracle
+Oracle5.71 (0.00) 100.00 7.95 (0.00) 100.00
+CognTKE 3.93 (0.33) 68.837.95(0.40) 100.00
+DiMNet 2.99 (0.39) 52.36 7.47 (0.17) 93.96
+EdgeBank-RX 0.95 (0.00) 16.64 5.39 (0.00) 67.80
+RecurrencyBaseline 3.73 (0.00) 65.32 7.50 (0.00) 94.34
+RE-GCN 3.71 (0.98) 64.97 7.81 (0.17) 98.24
+TimeTraveler4.13(0.52) 72.33 7.49 (0.47) 94.21
+TLogic 1.43 (0.11) 25.04 7.46 (0.20) 93.84
+Table A5: Runtime across all data-variant and effect-mode combinations. Scores
+are mean (s.d.) in minutes. p. indicates persistent, b. indicates break.
+Model Period. p. Period. b. Homoph. p. Homoph. b. Recur. p. Recur. b.
+CognTKE 4.46 (1.78) 3.02 (0.53) 2.58 (0.64) 2.99 (1.51) 2.56 (0.58) 3.12 (0.44)
+DiMNet 3.80 (0.54) 2.05 (0.30) 2.91 (0.55) 5.05 (0.71) 1.56 (0.36) 3.32 (1.36)
+EdgeBank 0.08 (0.00) 0.08 (0.00) 0.08 (0.00) 0.09 (0.01) 0.08 (0.00) 0.09 (0.01)
+RecBL 5.31 (0.03) 5.29 (0.01) 6.36 (0.02) 6.94 (0.80) 6.77 (0.74) 6.22 (0.01)
+RE-GCN 4.57 (0.93) 1.92 (0.07) 2.53 (0.04) 1.87 (0.03) 4.04 (0.84) 7.05 (1.00)
+TimeT 31.33 (8.78) 19.90 (3.73) 4.25 (1.32) 3.82 (0.71) 13.91 (3.09) 13.18 (3.13)
+TLogic 8.36 (1.01) 3.52 (0.08) 0.30 (0.01) 0.30 (0.05) 0.09 (0.00) 0.07 (0.00)
+
+===== PDF PAGE 21 =====
+Temporal Knowledge Graph Forecasting under Distribution Shifts 21
+Table A6: Hits@k performance on the periodicity variants. Scores are mean (s.d.)
+over five runs, in percent; %O gives the percentage of the corresp. oracle score.
+Persistent Break
+Model H@1 %O H@3 %O H@10 %O H@1 %O H@3 %O H@10 %O
+Oracle 1.97 (0.00) 100.00 5.91 (0.00) 100.00 19.71 (0.00) 100.00 1.22 (0.00) 100.00 3.66 (0.00) 100.00 12.19 (0.00) 100.00
+Random 0.04 (0.00) 2.03 0.12 (0.00) 2.03 0.40 (0.00) 2.03 0.04 (0.00) 3.28 0.12 (0.00) 3.28 0.40 (0.00) 3.28
+CognTKE 1.91 (0.29) 96.77 5.95 (0.15) 100.64 19.77 (0.32) 100.29 1.21 (0.14) 98.96 3.40 (0.36) 93.04 11.34 (0.78) 93.01
+DiMNet 1.98 (0.13) 100.37 5.80 (0.38) 98.11 19.51 (0.42) 98.94 0.82 (0.08) 67.46 2.87 (0.32) 78.62 10.60 (0.55) 86.99
+EdgeBank 1.94 (0.00) 98.20 5.81 (0.00) 98.22 19.35 (0.00) 98.16 0.99 (0.00) 81.15 2.81 (0.00) 76.83 8.21 (0.00) 67.37
+Recurrency 2.06 (0.00) 104.27 5.64 (0.00) 95.31 19.75 (0.00) 100.20 1.06 (0.00) 87.15 3.29 (0.00) 90.04 10.57 (0.00) 86.73
+RE-GCN 1.94 (0.28) 98.33 5.96 (0.55) 100.82 19.61 (0.53) 99.49 1.16 (0.22) 94.89 3.60 (0.19) 98.54 11.95 (0.74) 98.01
+TimeTraveler 1.66 (0.27) 84.09 5.35 (0.43) 90.55 18.44 (0.47) 93.54 1.24 (0.25) 102.02 3.37 (0.24) 92.10 10.84 (0.56) 88.91
+TLogic 1.68 (0.22) 85.33 5.14 (0.41) 86.94 18.11 (0.43) 91.87 0.86 (0.13) 70.94 2.77 (0.13) 75.87 9.82 (0.29) 80.58
+Table A7: Hits@k performance on the homophily variants. Scores are mean (s.d.)
+over five runs, in percent; %O gives the percentage of the corresp. oracle score.
+Persistent Break
+Model H@1 %O H@3 %O H@10 %O H@1 %O H@3 %O H@10 %O
+Oracle 9.67 (0.00) 100.00 29.00 (0.00) 100.00 86.97 (0.00) 100.00 9.63 (0.00) 100.00 28.89 (0.00) 100.00 86.64 (0.00) 100.00Random 0.04 (0.00) 0.41 0.12 (0.00) 0.41 0.40 (0.00) 0.46 0.04 (0.00) 0.42 0.12 (0.00) 0.42 0.40 (0.00) 0.46
+CognTKE 8.70 (0.55) 89.97 25.66 (0.51) 88.50 56.53 (0.21) 65.00 6.75 (0.21) 70.12 18.31 (0.49) 63.37 41.31 (0.30) 47.68DiMNet 14.27 (0.88) 147.65 28.16 (0.93) 97.10 43.40 (1.73) 49.90 7.53 (0.39) 78.17 15.11 (0.78) 52.30 23.88 (0.79) 27.56EdgeBank 1.33 (0.00) 13.76 1.58 (0.00) 5.45 1.86 (0.00) 2.13 1.29 (0.00) 13.43 1.57 (0.00) 5.44 1.86 (0.00) 2.14Recurrency 0.97 (0.00) 10.04 1.22 (0.00) 4.19 1.43 (0.00) 1.65 1.02 (0.00) 10.62 1.24 (0.00) 4.28 1.45 (0.00) 1.68RE-GCN 8.40 (0.26) 86.93 20.92 (0.65) 72.15 36.57 (0.99) 42.05 4.75 (0.21) 49.36 11.96 (0.28) 41.40 20.39 (0.50) 23.53TimeTraveler 8.84 (0.44) 91.50 24.12 (1.46) 83.20 62.34 (1.85) 71.67 5.41 (0.56) 56.23 15.88 (1.33) 54.98 39.68 (2.92) 45.80TLogic 7.10 (0.58) 73.44 14.25 (0.42) 49.15 15.86 (0.53) 18.23 4.14 (0.21) 43.01 7.87 (0.33) 27.24 8.83 (0.54) 10.19
+Table A8: Hits@k performance on the recurrence variants. Scores are mean (s.d.)
+over five runs, in percent; %O gives the percentage of the corresp. oracle score.
+Persistent Break
+Model H@1 %O H@3 %O H@10 %O H@1 %O H@3 %O H@10 %O
+Oracle 20.01 (0.00) 100.00 20.08 (0.00) 100.00 20.30 (0.00) 100.00 16.44 (0.00) 100.00 16.54 (0.00) 100.00 16.77 (0.00) 100.00Random 0.04 (0.00) 0.20 0.12 (0.00) 0.60 0.40 (0.00) 1.97 0.04 (0.00) 0.24 0.12 (0.00) 0.73 0.40 (0.00) 2.39
+CognTKE 20.00 (0.02) 99.95 20.05 (0.04) 99.87 20.25 (0.06) 99.77 16.25 (0.23) 98.85 16.38 (0.23) 99.04 16.62 (0.21) 99.08DiMNet 15.23 (0.22) 76.12 15.86 (0.18) 79.01 17.13 (0.53) 84.36 10.82 (0.22) 65.79 12.98 (0.65) 78.48 14.09 (0.73) 84.00EdgeBank 17.70 (0.00) 88.44 19.95 (0.00) 99.38 20.30 (0.00) 100.00 14.69 (0.00) 89.38 16.54 (0.00) 99.98 16.77 (0.00) 99.98Recurrency 20.10 (0.00) 100.41 20.26 (0.00) 100.89 20.50 (0.00) 101.00 16.04 (0.00) 97.59 16.20 (0.00) 97.96 16.50 (0.00) 98.34RE-GCN 16.95 (0.32) 84.70 19.39 (0.36) 96.59 19.83 (0.45) 97.70 12.72 (1.05) 77.38 14.56 (0.61) 88.02 15.46 (0.52) 92.17TimeTraveler 18.94 (0.95) 94.62 19.83 (0.32) 98.75 20.23 (0.05) 99.65 14.78 (0.66) 89.90 16.26 (0.21) 98.33 16.71 (0.14) 99.60TLogic 18.70 (0.27) 93.43 18.78 (0.27) 93.55 19.01 (0.27) 93.63 12.67 (0.69) 77.06 12.77 (0.68) 77.22 13.02 (0.68) 77.60

@@ -1,0 +1,188 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 430" width="1240" height="430">
+  <defs>
+    <filter id="shadow-sm" x="-8%" y="-8%" width="118%" height="122%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <marker id="arr-sage" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#2D8A70"/>
+    </marker>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#3B6EA5"/>
+    </marker>
+    <marker id="arr-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#475569"/>
+    </marker>
+    <style>
+      .title { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-weight: 700; fill: #0F172A; }
+      .lbl   { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-weight: 600; fill: #1E293B; }
+      .sub   { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-weight: 500; fill: #64748B; }
+      .serif { font-family: "Times New Roman", Georgia, serif; font-style: italic; }
+      .code  { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-weight: 600; }
+    </style>
+  </defs>
+
+  <rect width="1240" height="430" fill="#FFFFFF"/>
+
+  <!-- ===================================================================== -->
+  <!-- PANEL (a): LONG-TAIL SUBJECT RESCUE (ICEWS14 TEST, 20% BUDGET)        -->
+  <!-- ===================================================================== -->
+  <rect x="16" y="14" width="594" height="402" rx="16" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2"/>
+  <text x="313" y="42" text-anchor="middle" font-size="14.5" class="title">(a) Long-Tail Subject Rescue (ICEWS14 Test, 20% Budget)</text>
+
+  <!-- Query Header Card -->
+  <g transform="translate(34, 56)" filter="url(#shadow-sm)">
+    <rect width="558" height="58" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+    <rect x="0" y="0" width="5" height="58" rx="2.5" fill="#3B6EA5"/>
+    <text x="18" y="24" font-size="12" class="lbl" fill="#0F172A">Query: <tspan fill="#1E3A5F">(Police_(Albania), Make_statement, ?, t = 317)</tspan></text>
+    <text x="18" y="45" font-size="11.2" class="sub">Target: <tspan class="lbl" fill="#2D8A70">Criminal_(Albania)</tspan>  ·  Last seen at <tspan class="serif">t = 166</tspan> (151d ago, <tspan class="serif">C = 2</tspan>)</text>
+  </g>
+
+  <!-- Two Compact Baseline Failure Cards Side-by-Side -->
+  <!-- Baseline 1: Sliding Window 20% -->
+  <g transform="translate(34, 130)" filter="url(#shadow-sm)">
+    <rect width="270" height="106" rx="10" fill="#FFFFFF" stroke="#F1D0D0" stroke-width="1"/>
+    <rect x="0" y="0" width="5" height="106" rx="2.5" fill="#C95A5A"/>
+    <text x="16" y="25" font-size="12" class="title" fill="#991B1B">Sliding Window 20%</text>
+    <rect x="190" y="10" width="66" height="22" rx="6" fill="#FEF2F2" stroke="#E5A5A5" stroke-width="0.9"/>
+    <text x="223" y="25" text-anchor="middle" font-size="9.5" class="lbl" fill="#B91C1C">EMPTY</text>
+
+    <text x="16" y="54" font-size="11.2" class="lbl" fill="#B91C1C">× 0 edges retained</text>
+    <text x="16" y="75" font-size="10.5" class="sub">t = 166 falls outside recent</text>
+    <text x="16" y="92" font-size="10.5" class="sub">20% rolling time window.</text>
+  </g>
+
+  <!-- Baseline 2: Global Top-20% -->
+  <g transform="translate(322, 130)" filter="url(#shadow-sm)">
+    <rect width="270" height="106" rx="10" fill="#FFFFFF" stroke="#F1D4C4" stroke-width="1"/>
+    <rect x="0" y="0" width="5" height="106" rx="2.5" fill="#D97757"/>
+    <text x="16" y="25" font-size="12" class="title" fill="#9A3412">Global Top-20%</text>
+    <rect x="182" y="10" width="74" height="22" rx="6" fill="#FFF7ED" stroke="#EAB89F" stroke-width="0.9"/>
+    <text x="219" y="25" text-anchor="middle" font-size="9.5" class="lbl" fill="#C2410C">STARVED</text>
+
+    <text x="16" y="54" font-size="11.2" class="lbl" fill="#C2410C">× 0 edges retained</text>
+    <text x="16" y="75" font-size="10.5" class="sub">Fast decay (e<tspan dy="-3" font-size="8">−151/30</tspan><tspan dy="3"> = 0.0065)</tspan></text>
+    <text x="16" y="92" font-size="10.5" class="sub">loses global budget to hubs.</text>
+  </g>
+
+  <!-- OURS: Rescued Card with Graph Snippet -->
+  <g transform="translate(34, 252)" filter="url(#shadow-sm)">
+    <rect width="558" height="146" rx="11" fill="#FFFFFF" stroke="#BDE3D6" stroke-width="1.3"/>
+    <rect x="0" y="0" width="6" height="146" rx="3" fill="#2D8A70"/>
+    <text x="18" y="26" font-size="12.5" class="title" fill="#1F6F58">Ours: Two-Tier LSM 20% (Per-Subject Quota + CountEvict)</text>
+    <rect x="466" y="10" width="78" height="24" rx="6" fill="#2D8A70"/>
+    <text x="505" y="26" text-anchor="middle" font-size="10" class="lbl" fill="#FFFFFF">RESCUED</text>
+
+    <!-- Visual Retained Graph Edge -->
+    <rect x="18" y="46" width="150" height="44" rx="8" fill="#F1F5F9" stroke="#475569" stroke-width="1.3"/>
+    <text x="93" y="73" text-anchor="middle" font-size="11.5" class="lbl" fill="#0F172A">Police_(Albania)</text>
+
+    <line x1="172" y1="68" x2="366" y2="68" stroke="#2D8A70" stroke-width="2.6" marker-end="url(#arr-sage)"/>
+    <rect x="196" y="49" width="146" height="18" rx="4" fill="#EAF5F1"/>
+    <text x="269" y="61.5" text-anchor="middle" font-size="10" class="lbl" fill="#1F6F58">Make_statement (C = 2)</text>
+
+    <rect x="374" y="46" width="166" height="44" rx="8" fill="#EAF5F1" stroke="#2D8A70" stroke-width="1.6"/>
+    <text x="457" y="73" text-anchor="middle" font-size="11.5" class="title" fill="#1F6F58">Criminal_(Albania)</text>
+
+    <!-- Bottom concise mechanism note -->
+    <rect x="18" y="104" width="522" height="28" rx="6" fill="#F8FAFC"/>
+    <text x="279" y="122" text-anchor="middle" font-size="10.8" class="lbl" fill="#334155">Retained via <tspan class="serif" fill="#2D8A70">k<tspan dy="2" font-size="8" font-style="normal">min</tspan></tspan><tspan dy="-2"> subject floor &amp; cumulative count </tspan><tspan class="serif" fill="#2D8A70">C<tspan dy="2" font-size="8" font-style="normal">total</tspan><tspan dy="-2" font-style="normal"> = 2</tspan></tspan></text>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- PANEL (b): REDUNDANCY FOLDING & L0 CHRONOLOGICAL ORDER                -->
+  <!-- ===================================================================== -->
+  <rect x="630" y="14" width="594" height="402" rx="16" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.2"/>
+  <text x="927" y="42" text-anchor="middle" font-size="14.5" class="title">(b) Redundancy Folding &amp; L0 Chronological Order (ICEWS14)</text>
+
+  <!-- Query Header Card -->
+  <g transform="translate(648, 56)" filter="url(#shadow-sm)">
+    <rect width="558" height="58" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+    <rect x="0" y="0" width="5" height="58" rx="2.5" fill="#D97757"/>
+    <text x="18" y="24" font-size="12" class="lbl" fill="#0F172A">Query: <tspan fill="#9A3412">(Aladdin_Boroujerdi, Make_statement, ?, t = 314)</tspan></text>
+    <text x="18" y="45" font-size="11.2" class="sub">Target: <tspan class="lbl" fill="#2D8A70">Iran</tspan>  ·  88 raw history events (<tspan class="lbl" fill="#C95A5A">39 exact duplicates</tspan>)</text>
+  </g>
+
+  <!-- Unbounded Raw Event Log Strip (100% unobstructed cells!) -->
+  <g transform="translate(648, 128)" filter="url(#shadow-sm)">
+    <rect width="558" height="82" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+    <text x="16" y="22" font-size="11.5" class="lbl" fill="#334155">Unbounded Raw Event Log <tspan class="sub">(88 raw edges · severe read amplification)</tspan></text>
+
+    <!-- 24 crisp unobstructed event cells (orange = duplicate Iran repeats, light slate = other) -->
+    <g transform="translate(16, 32)">
+      <rect x="0"   y="0" width="20" height="20" rx="3" fill="#E8A87C" stroke="#C97E4D" stroke-width="0.8"/>
+      <rect x="22"  y="0" width="20" height="20" rx="3" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="0.8"/>
+      <rect x="44"  y="0" width="20" height="20" rx="3" fill="#E8A87C" stroke="#C97E4D" stroke-width="0.8"/>
+      <rect x="66"  y="0" width="20" height="20" rx="3" fill="#E8A87C" stroke="#C97E4D" stroke-width="0.8"/>
+      <rect x="88"  y="0" width="20" height="20" rx="3" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="0.8"/>
+      <rect x="110" y="0" width="20" height="20" rx="3" fill="#E8A87C" stroke="#C97E4D" stroke-width="0.8"/>
+      <rect x="132" y="0" width="20" height="20" rx="3" fill="#E8A87C" stroke="#C97E4D" stroke-width="0.8"/>
+      <rect x="154" y="0" width="20" height="20" rx="3" fill="#E8A87C" stroke="#C97E4D" stroke-width="0.8"/>
+      <rect x="176" y="0" width="20" height="20" rx="3" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="0.8"/>
+      <rect x="198" y="0" width="20" height="20" rx="3" fill="#E8A87C" stroke="#C97E4D" stroke-width="0.8"/>
+      <rect x="220" y="0" width="20" height="20" rx="3" fill="#E8A87C" stroke="#C97E4D" stroke-width="0.8"/>
+      <rect x="242" y="0" width="20" height="20" rx="3" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="0.8"/>
+      <rect x="264" y="0" width="20" height="20" rx="3" fill="#E8A87C" stroke="#C97E4D" stroke-width="0.8"/>
+      <rect x="286" y="0" width="20" height="20" rx="3" fill="#E8A87C" stroke="#C97E4D" stroke-width="0.8"/>
+      <rect x="308" y="0" width="20" height="20" rx="3" fill="#E8A87C" stroke="#C97E4D" stroke-width="0.8"/>
+      <rect x="330" y="0" width="20" height="20" rx="3" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="0.8"/>
+      <rect x="352" y="0" width="20" height="20" rx="3" fill="#E8A87C" stroke="#C97E4D" stroke-width="0.8"/>
+      <rect x="374" y="0" width="20" height="20" rx="3" fill="#E8A87C" stroke="#C97E4D" stroke-width="0.8"/>
+      <rect x="396" y="0" width="20" height="20" rx="3" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="0.8"/>
+      <rect x="418" y="0" width="20" height="20" rx="3" fill="#E8A87C" stroke="#C97E4D" stroke-width="0.8"/>
+      <rect x="440" y="0" width="20" height="20" rx="3" fill="#E8A87C" stroke="#C97E4D" stroke-width="0.8"/>
+      <rect x="462" y="0" width="20" height="20" rx="3" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="0.8"/>
+      <rect x="484" y="0" width="20" height="20" rx="3" fill="#E8A87C" stroke="#C97E4D" stroke-width="0.8"/>
+      <rect x="506" y="0" width="20" height="20" rx="3" fill="#E8A87C" stroke="#C97E4D" stroke-width="0.8"/>
+    </g>
+
+    <text x="279" y="71" text-anchor="middle" font-size="10.2" class="sub"><tspan class="lbl" fill="#9A3412">Amber cells</tspan> = 39 duplicate (Aladdin_Boroujerdi, Make_statement, Iran) edges</text>
+  </g>
+
+  <!-- Down Arrow -->
+  <line x1="927" y1="212" x2="927" y2="236" stroke="#2D8A70" stroke-width="2.0" marker-end="url(#arr-sage)"/>
+  <text x="940" y="229" font-size="10.5" class="lbl" fill="#1F6F58">Two-Tier LSM-TKG Compaction</text>
+
+  <!-- Bottom Left: L0 Hot Trajectory -->
+  <g transform="translate(648, 244)" filter="url(#shadow-sm)">
+    <rect width="272" height="154" rx="10" fill="#FFFFFF" stroke="#F1D4C4" stroke-width="1.2"/>
+    <rect x="0" y="0" width="5" height="154" rx="2.5" fill="#D97757"/>
+    <text x="16" y="24" font-size="12" class="title" fill="#9A3412">L0 Hot Trajectory (7 recent)</text>
+
+    <rect x="16" y="38" width="240" height="26" rx="5" fill="#FDF4EE"/>
+    <text x="26" y="55" font-size="10.5" class="serif" font-weight="700" fill="#9A3412">t−3d</text>
+    <text x="66" y="55" font-size="10.5" class="lbl" fill="#334155">Make_statement → France</text>
+
+    <rect x="16" y="70" width="240" height="26" rx="5" fill="#FDF4EE"/>
+    <text x="26" y="87" font-size="10.5" class="serif" font-weight="700" fill="#9A3412">t−2d</text>
+    <text x="66" y="87" font-size="10.5" class="lbl" fill="#334155">Make_statement → <tspan fill="#2D8A70">Iran</tspan></text>
+
+    <rect x="16" y="102" width="240" height="26" rx="5" fill="#FDF4EE"/>
+    <text x="26" y="119" font-size="10.5" class="serif" font-weight="700" fill="#9A3412">t−1d</text>
+    <text x="66" y="119" font-size="10.5" class="lbl" fill="#334155">→ China · France · <tspan fill="#2D8A70">Iran</tspan></text>
+
+    <text x="136" y="145" text-anchor="middle" font-size="10" class="sub">Preserves exact diplomatic sequence</text>
+  </g>
+
+  <!-- Bottom Right: L1 Cold SSTable (Visual Folded Graph Edge) -->
+  <g transform="translate(934, 244)" filter="url(#shadow-sm)">
+    <rect width="272" height="154" rx="10" fill="#FFFFFF" stroke="#C5D9EE" stroke-width="1.2"/>
+    <rect x="0" y="0" width="5" height="154" rx="2.5" fill="#3B6EA5"/>
+    <text x="16" y="24" font-size="12" class="title" fill="#1E3A5F">L1 Cold SSTable (O(1))</text>
+
+    <!-- Folded Pill -->
+    <rect x="20" y="38" width="232" height="24" rx="6" fill="#EAF5F1" stroke="#BDE3D6" stroke-width="0.9"/>
+    <text x="136" y="54" text-anchor="middle" font-size="10.8" class="lbl" fill="#1F6F58">39 duplicate edges → 1 record</text>
+
+    <!-- Visual Folded Edge -->
+    <rect x="18" y="76" width="96" height="36" rx="7" fill="#F1F5F9" stroke="#475569" stroke-width="1.2"/>
+    <text x="66" y="98" text-anchor="middle" font-size="10.2" class="lbl" fill="#0F172A">A. Boroujerdi</text>
+
+    <line x1="118" y1="94" x2="188" y2="94" stroke="#3B6EA5" stroke-width="3.4" marker-end="url(#arr-blue)"/>
+    <text x="152" y="86" text-anchor="middle" font-size="9.5" class="serif" font-weight="700" fill="#3B6EA5">C = 39</text>
+
+    <rect x="196" y="76" width="60" height="36" rx="7" fill="#EAF5F1" stroke="#2D8A70" stroke-width="1.5"/>
+    <text x="226" y="98" text-anchor="middle" font-size="11" class="title" fill="#1F6F58">Iran</text>
+
+    <text x="136" y="138" text-anchor="middle" font-size="10.2" class="lbl" fill="#1E3A5F">−38 redundant walks · compact L1</text>
+  </g>
+</svg>

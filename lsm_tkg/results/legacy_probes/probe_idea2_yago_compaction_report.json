@@ -1,0 +1,242 @@
+{
+  "probe": "Idea 2 - Streaming TKG Working-Memory Compaction (YAGO full test, 20026 facts)",
+  "dataset": {
+    "num_entities": 10623,
+    "num_relations": 10,
+    "raw_time_step": 1,
+    "train": {
+      "count": 161540,
+      "t_min": 0,
+      "t_max": 177
+    },
+    "valid": {
+      "count": 19523,
+      "t_min": 178,
+      "t_max": 182
+    },
+    "test": {
+      "count": 20026,
+      "t_min": 183,
+      "t_max": 188
+    },
+    "hashes": {
+      "train.txt": "31f78c30627f",
+      "valid.txt": "c99d9d520264",
+      "test.txt": "9b2c808c89f9",
+      "entity2id.txt": "3a5482d19f80",
+      "relation2id.txt": "83e460205fa1"
+    }
+  },
+  "full_raw_100pct": {
+    "retained_edges_start": 181063,
+    "retention_pct": 100.0,
+    "count": 20026,
+    "mrr": 0.8473,
+    "hits@1": 0.804,
+    "hits@3": 0.8782,
+    "hits@10": 0.928,
+    "hits@20": 0.9296,
+    "p95_us": 27.3
+  },
+  "lsm_lossless_natural": {
+    "raw_edges": 181063,
+    "natural_compacted_sr_edges": 19001,
+    "active_sr_edges_start": 19001,
+    "effective_size_pct_of_raw": 10.5,
+    "count": 20026,
+    "mrr": 0.8473,
+    "hits@1": 0.804,
+    "hits@3": 0.8782,
+    "hits@10": 0.928,
+    "hits@20": 0.9296,
+    "p95_us": 6.0
+  },
+  "by_budget": {
+    "5%": {
+      "random_drop": {
+        "retained_edges_start": 9053,
+        "retention_pct": 5.0,
+        "count": 20026,
+        "mrr": 0.8272,
+        "hits@1": 0.804,
+        "hits@3": 0.8514,
+        "hits@10": 0.8537,
+        "hits@20": 0.8557,
+        "p95_us": 4.9
+      },
+      "sliding_window": {
+        "retained_edges_start": 9053,
+        "retention_pct": 5.0,
+        "count": 20026,
+        "mrr": 0.8904,
+        "hits@1": 0.8622,
+        "hits@3": 0.9191,
+        "hits@10": 0.9282,
+        "hits@20": 0.929,
+        "p95_us": 5.5
+      },
+      "lsm_compaction": {
+        "raw_edges": 181063,
+        "natural_compacted_sr_edges": 19001,
+        "active_sr_edges_start": 9053,
+        "effective_size_pct_of_raw": 5.0,
+        "count": 20026,
+        "mrr": 0.8471,
+        "hits@1": 0.804,
+        "hits@3": 0.8781,
+        "hits@10": 0.9274,
+        "hits@20": 0.929,
+        "p95_us": 5.2
+      }
+    },
+    "10%": {
+      "random_drop": {
+        "retained_edges_start": 18106,
+        "retention_pct": 10.0,
+        "count": 20026,
+        "mrr": 0.8447,
+        "hits@1": 0.8183,
+        "hits@3": 0.8726,
+        "hits@10": 0.876,
+        "hits@20": 0.8776,
+        "p95_us": 6.0
+      },
+      "sliding_window": {
+        "retained_edges_start": 18106,
+        "retention_pct": 10.0,
+        "count": 20026,
+        "mrr": 0.8764,
+        "hits@1": 0.8436,
+        "hits@3": 0.9054,
+        "hits@10": 0.9282,
+        "hits@20": 0.929,
+        "p95_us": 6.8
+      },
+      "lsm_compaction": {
+        "raw_edges": 181063,
+        "natural_compacted_sr_edges": 19001,
+        "active_sr_edges_start": 18106,
+        "effective_size_pct_of_raw": 10.0,
+        "count": 20026,
+        "mrr": 0.8473,
+        "hits@1": 0.804,
+        "hits@3": 0.8782,
+        "hits@10": 0.928,
+        "hits@20": 0.9296,
+        "p95_us": 6.6
+      }
+    },
+    "20%": {
+      "random_drop": {
+        "retained_edges_start": 36212,
+        "retention_pct": 20.0,
+        "count": 20026,
+        "mrr": 0.8548,
+        "hits@1": 0.8219,
+        "hits@3": 0.8892,
+        "hits@10": 0.8974,
+        "hits@20": 0.8988,
+        "p95_us": 8.3
+      },
+      "sliding_window": {
+        "retained_edges_start": 36212,
+        "retention_pct": 20.0,
+        "count": 20026,
+        "mrr": 0.8577,
+        "hits@1": 0.8205,
+        "hits@3": 0.8839,
+        "hits@10": 0.9281,
+        "hits@20": 0.929,
+        "p95_us": 10.7
+      },
+      "lsm_compaction": {
+        "raw_edges": 181063,
+        "natural_compacted_sr_edges": 19001,
+        "active_sr_edges_start": 19001,
+        "effective_size_pct_of_raw": 10.5,
+        "count": 20026,
+        "mrr": 0.8473,
+        "hits@1": 0.804,
+        "hits@3": 0.8782,
+        "hits@10": 0.928,
+        "hits@20": 0.9296,
+        "p95_us": 5.4
+      }
+    },
+    "30%": {
+      "random_drop": {
+        "retained_edges_start": 54318,
+        "retention_pct": 30.0,
+        "count": 20026,
+        "mrr": 0.8578,
+        "hits@1": 0.8225,
+        "hits@3": 0.8929,
+        "hits@10": 0.9077,
+        "hits@20": 0.9088,
+        "p95_us": 10.5
+      },
+      "sliding_window": {
+        "retained_edges_start": 54318,
+        "retention_pct": 30.0,
+        "count": 20026,
+        "mrr": 0.8504,
+        "hits@1": 0.81,
+        "hits@3": 0.8787,
+        "hits@10": 0.9275,
+        "hits@20": 0.929,
+        "p95_us": 12.1
+      },
+      "lsm_compaction": {
+        "raw_edges": 181063,
+        "natural_compacted_sr_edges": 19001,
+        "active_sr_edges_start": 19001,
+        "effective_size_pct_of_raw": 10.5,
+        "count": 20026,
+        "mrr": 0.8473,
+        "hits@1": 0.804,
+        "hits@3": 0.8782,
+        "hits@10": 0.928,
+        "hits@20": 0.9296,
+        "p95_us": 5.6
+      }
+    },
+    "50%": {
+      "random_drop": {
+        "retained_edges_start": 90531,
+        "retention_pct": 50.0,
+        "count": 20026,
+        "mrr": 0.8546,
+        "hits@1": 0.8142,
+        "hits@3": 0.8902,
+        "hits@10": 0.918,
+        "hits@20": 0.9189,
+        "p95_us": 15.2
+      },
+      "sliding_window": {
+        "retained_edges_start": 90531,
+        "retention_pct": 50.0,
+        "count": 20026,
+        "mrr": 0.8473,
+        "hits@1": 0.8043,
+        "hits@3": 0.8781,
+        "hits@10": 0.9274,
+        "hits@20": 0.929,
+        "p95_us": 14.5
+      },
+      "lsm_compaction": {
+        "raw_edges": 181063,
+        "natural_compacted_sr_edges": 19001,
+        "active_sr_edges_start": 19001,
+        "effective_size_pct_of_raw": 10.5,
+        "count": 20026,
+        "mrr": 0.8473,
+        "hits@1": 0.804,
+        "hits@3": 0.8782,
+        "hits@10": 0.928,
+        "hits@20": 0.9296,
+        "p95_us": 5.1
+      }
+    }
+  },
+  "wall_sec": 4.8
+}

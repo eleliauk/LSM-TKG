@@ -1,0 +1,654 @@
+
+===== PDF PAGE 1 =====
+Ignite Forecasting withSPARK: An Efficient
+Generative Framework for Refining LLMs in
+Temporal Knowledge Graph Forecasting
+Gongzhu Yin1 , Hongli Zhang*1, Yi Luo1, Yuchen Yang1, Kun Lu1, and Chao
+Meng1
+School of Cyberspace Science, Harbin Institute of Technology, Harbin, China
+yingz@hit.edu.cn, zhanghongli@hit.edu.cn, yi_luo@stu.hit.edu.cn,
+yangyc@hit.edu.cn, lukun@hit.edu.cn, mengchao@hit.edu.cn
+Abstract. Temporal Knowledge Graph (TKG) forecasting is crucial
+for predicting future events using historical data. With the surge of
+Large Language Models (LLMs), recent studies have begun exploring
+their integration into TKG forecasting and achieved some success. How-
+ever, they still face limitations such as limited input length, inefficient
+output generation, and resource-intensive refinement, which undermine
+their performance and practical applicability. To address these limita-
+tions, we introduce SPARK, a Sequence-level Proxy-Adapting frame-
+work for Refining LLMs in TKG forecasting. Inspired by inference-
+time algorithms adopted in controlling generation, SPARK offers a cost-
+effective, plug-and-play solution through two key innovations: (1) Beam
+Sequence-Level Generation, which reframes TKG forecasting as a top-K
+sequence-level generation task, using beam search for efficiently generat-
+ing next-entitydistribution in asingle forward pass. (2)TKGAdapterfor
+Refinement, which employs traditional TKG models as trainable proxy
+adapters to leverage global graph information and refine LLM outputs,
+overcoming both the input length and the resource-intensive fine-tuning
+problems. Experiments across diverse datasets validate SPARK’s fore-
+casting performance, robust generalization capabilities, and high effi-
+ciency. We release source codes athttps://github.com/yin-gz/SPARK.
+Keywords: Temporal knowledge graph forecasting· Link prediction ·
+Large language models.
+1 Introduction
+Reasoning about future events based on historical information is an active re-
+searchareawithwide-rangingapplications.Tomodellargeamountsofreal-world
+event data, temporal knowledge graphs (TKGs) have been introduced. TKGs
+store temporal events as a series of timestamped quadruples(es, r, eo, t), where
+es and eo interact via relation r at time t. TKG forecasting aims to predict
+missing entities in(es, r, ?, t) given historical events beforet.
+Traditional TKG forecasting relies on temporal rule mining [7] or supervised
+deep learning, such as embedding learning [5] and graph neural networks (GNNs)
+arXiv:2503.22748v1  [cs.LG]  27 Mar 2025
+
+===== PDF PAGE 2 =====
+2 G. Yin et al.
+[4]. However, they require dataset-specific training and lack generalization. With
+LLMs’ rise, recent studies [3,6,12,10] have begun exploring their integration into
+TKG forecasting, leveraging their knowledge and generative abilities. Most of
+them follow an in-context learning (ICL) framework [3], extracting relevant his-
+torical events, formatting them as temporally ordered quadruples, and prompt-
+ing LLMs to predict next possible entities.
+Despite advancements, LLM-based methods still face key limitations:(1)
+Limited Input Length. The finite context window of LLMs makes it chal-
+lenging to include all historical information and graph structures from a TKG,
+risking crucial entity omissions and inaccurate predictions.(2) Inefficient Out-
+put Generation. Generating top-K entities conflicts with LLMs’ next-token
+paradigm, often requiring iterative K-times runs [6] or handcrafted prompts [11]
+to instruct LLMs to list top-K entities, increasing inefficiency (as shown in Figure
+1). (3) Resource-Intensive Task Alignment.To further align LLMs with
+TKG forecasting tasks, several studies [6] have employed instruction-tunning
+(IT), which demands high computational cost and time.
+(b) Instruction-based Top-K Generation
+LLM
+You must be able to correctly predict the {whom} of the given query
+from a given text consisting of multiple historical events in the form of
+“{time}: [{subject}, {relation}, {object}]”and the query in the form of
+“{time}: [{subject}, {relation},” in the end. You must output the topk
+{object} that you think may be the answer to the given query.
+1.Citizen_(Nigeria), 2.Governor_(Nigeria), …
+(a) Iterative K-times Generation
+×K iterations
+2nd output
+t1 : [A, Consult, Governor_(Nigeria)]
+t2 : [A, Make_statement, Government_(Nigeria)]
+t2 : [A, Praise_or_endorse, Muhammadu_Buhari]
+t3 : [A, Make_an_appeal_or_request, Citizen_(Nigeria)]
+t4 : [A, Praise_or_endorse,
+Governor_(Nigeria)] Citizen_(Nigeria) …
+Input:Input:
+(c) Beam Sequence-Level (BSL) Generation
+LLMt1 : [A, Consult, Governor_(Nigeria)]
+t2 : [A, Make_statement, Government_(Nigeria)]
+t2 : [A, Praise_or_endorse, Muhammadu_Buhari]
+t3 : [A, Make_an_appeal_or_request, Citizen_(Nigeria)]
+t4 : [A, Praise_or_endorse,
+Input:
+‘Governor’      ‘_(’      ‘N’      ‘iger’      ‘ia’      ‘)’      ‘Cit’ ‘izen’ 
+0.4 0.05      0.1      0.05     0.05  0.05     0.2 0.1 
+0 0.8 0.1    0    0    0.1    0.1     0 0 0 0    0    0.2    0    0     0.8
+Governor_(Nigeria)] Citizen_(Nigeria)
+‘Governor’ ‘_(’    ‘N’     ‘iger ‘ia’     ‘)’     ‘Cit’    ‘izen’ ‘Governor’ ‘_(’  ‘N’  ‘iger ‘ia’       ‘)’   ‘Cit’  ‘izen’ 
+…
+Beam Search (K=2)
+LLM
+…Prob: 0.4*0.8*… Prob: 0.2*0.8*…
+Fig. 1. Examples comparing the proposed BSL Generation with iterative K-times gen-
+eration [6] and instruction-based top-K generation [11]. Figure (c) takes the top-2 as
+an example, where two tokens with the highest probabilities are selected at each step.
+To align LLMs with task-specific needs at lower costs, inference-time algo-
+rithms for controlling generation have gained significant attention [8]. These
+algorithms tailor the model’s next token distribution by refining it with external
+adapters, leaving the underlying LLM unchanged. Inspired by this, we intro-
+duce SPARK, aSequence-levelProxyAdapting framework forRefinng LLMs in
+TKG forecasting. SPARK adapts inference-time algorithms to TKG forecasting
+through two key innovations:(1) Beam Sequence-Level (BSL) Generation:
+Reformulateentitypredictionassequence-level(N-steptokens)generation,lever-
+aging beam search for instruction-free top-K entity generation in a single pass,
+addressing output inefficiencies. (2) TKG Adapter for Refinement:Em-
+ploy traditional TKG models as proxy adapters to refine LLM’s sequence-level
+output, reducing fine-tuning costs while integrating structural reasoning, effec-
+tively addressing both the input length limitations and the resource-intensive
+fine-tuning. Through this process, the adapters learn to identify what kinds of
+relations the LLM handles well and which depend more on structural informa-
+tion. To validate SPARK, we conduct extensive experiments on single-step TKG
+
+===== PDF PAGE 3 =====
+SPARK: A Generative Framework for Refining LLMs in TKG Forecasting 3
+forecasting to assess its accuracy and generalization. Results show that SPARK
+consistently enhances LLM performance, achieving competitive performance and
+generalization with IT-tuned models while boosting efficiency.
+2 Preliminaries
+2.1 Problem Definition of TKG Forecasting
+Let G = {E, R, T , Q} denote a TKG, where E, R, T are the entity set, the
+relationset,thetimestampset,respectively.Eachfactisdenotedasaquadrupled
+(es, r, eo, t) ∈ Q. Moreover, since timestamp is sequential,G can be split into a
+time-sequenced series of multi-relational directed graphs,G = {G1, G2, ..., Gt, ...},
+where each Gt contains facts occuring at timet. Given a query quadrupleq =
+(es, r, ?, t), the TKG forecasting task aims to predict the missing entity based on
+historical KG sequenceG<t = {G1, G2..., Gt−1}.
+In LLM-based methods, the limited input length makes them not feasible to
+considerallcandidateentitiesin E.Instead,theygenerateonlythetop-Kpossible
+answers using iterative K-times generation [6] with varying temperature settings
+or constraint instructions [11,12] like "You must output the top-K answers".
+2.2 Refining LLMs at Inference Time
+To refine LLMs for specific tasks or requirements, [8] introduced an inference-
+time adaptation framework called IPA. When generating the next token at step
+t based on the previously generated t − 1 tokens, IPA combines the output
+distributions of a lightweight adapting network and the frozen LLM as follows:
+Pθ←ϕ (yt|y<t) ∝ Pθ (yt|y<t) Pϕ (yt|y<t) (1)
+where yt denotes the token generated att step, Pθ and Pϕ denote the output
+distributions of the LLM and the adapting model, respectively.Pθ←ϕ represents
+the refined output distribution. During fine-tuning, only the parameters of the
+adapter (ϕ) are updated, which can be much smaller than those of the base
+LLM (θ). Inference-time algorithms often use smaller LMs as proxy adapters.
+However, for TKG tasks, they still face the limited input problem.
+3 The Proposed SPARK
+An overview of SPARK is shown in Figure 2. In the first stage, the LLM gen-
+erates the next entity distribution based on retrieved historical sequences(Sec
+3.1). Simultaneously, the adapting models operate on the global graph, learning
+temporal patterns and producing their own next entity distribution(Sec 3.2).
+We can see that candidate entities like "e7" and "e8," omitted by the LLM
+due to input length limitations, are considered by the TKG Adapter. In the next
+stage, these two distributions are dynamically combined, resulting in an adapted
+output distribution as the final prediction. Note that, only the adapting models
+are updated during training, making the refining cost-effective(Sec 3.3).
+
+===== PDF PAGE 4 =====
+4 G. Yin et al.
+…
+TKG 
+t1 t2 t3
+e2
+e3t1:has a war with
+e6
+e4t1:provide aid
+e1
+e2 e5 e2 e6
+e1
+Temporal Subgraph
+t1 : [e2, has a war with, e3]
+t1 : [e6, provide aid, e4]
+t2 : [e1, condemn, e2]
+t2 : [e1, hold a visit, e5]
+t3 : [e1, communicate with, e2]
+t3 : [e1, hold meeting with, e6]
+t4 : [e1, support,
+Prompt LLMS
+LLama GPT-NEOX
+…
+Frozen θ
+ 0.1
+0.1
+0.0
+0.1
+0.1
+0.0
+…
+e1
+e2
+e3
+e4
+e5
+e6
+e7
+e8…
+eN
+…
+0.0
+0.0
+0.1
+0.2
+0.1
+0.1
+0.1
+0.1
+0.1 …
+e1
+e2
+e3
+e4
+e5
+e6
+e7
+e8…
+eN
+…
+0.0
+0.0
+Padding as 0 TopK Entity
+Adapted Output 
+Distribution
+0.2
+Dynamic
+Adapting
+(Query-Dependent) 
+e1
+e2
+e3
+e4
+e5
+e6
+e7
+e8…
+eN
+…
+0.0
+0.0
+0.3
+0.3
+0.2
+0.2
+0.2
+0.1
+0.1
+e1
+e2
+e3
+e4
+e5
+e6
+e7
+e8…
+eN
+…
+0.0
+Golden Answer
+Distribution
+1.0
+0.0
+0.0
+0.0
+0.0
+0.0
+BCE LOSS
+Adapter Next-Entity
+Distribution
+Rule-based Adapter
+OR
+GNN-based Adapter
+Tunning Φ
+t3:hold meeting with
+TGAT Layer
+Query: (e1, support, ?, t4)
+Golden Answer: e3
+e2
+e7
+e1
+e3
+e4
+e6
+e8
+e5 e1
+e2
+e3
+LLM-based Sequence Level Generation
+TKG Adapter for Refinement
+LLM Next-Entity
+Distribution
+Attention Propagation Pruned
+Learnable Networks
+→
+BSL-Generation
+Support(t4)←Condemn(t2)^
+has a war with (t1)
+Cyclic Temporal Rules
+rhead(tl+1)←rbody1(t1)^ rbody2 (t2)…^ rbodyl (tl)
+… …
+Support(t4)← communicate with (t3)^ 
+has a war with (t1)
+Fig. 2. The overall structure of SPARK.
+3.1 LLM-based Sequence Level Generation
+To leverage LLMs to generate the next entity distribution, we reframe TKG
+forecasting as sequence-level generation and employ a beam search decoding
+strategy to retrieve the next N tokens as a sequence with top-K probabilities.
+Prompt ConstructionWhen constructing the input prompt for the LLM, we
+follow the widely used ICL framework. For a given queryq = ( eq, rq, ?, tq) and
+historical TKG G<t, we initially retrieve a subset of relevant historical contexts
+Gs
+<t. SPARK framework is compatible with arbitrary retrieval methods, enabling
+integration with key-based [3], TLogic-based [6] or causal-based [12].
+The prompt is then constructed by transforming historical contexts into a
+sequence of temporally ordered TKG quadruples, with the query appended at
+the end, denoted as xq = F (Gs
+<t, q). The transforming function F operate as
+follows: (1) For each historical quadruple(esi , ri, eoi , ti) ∈ G s
+<t, it is represented
+as a textual sequence "ti : [( esi , ri, eoi )]". (2) The query is formatted similarly
+as "tq : [eq, rq,", appended at the end.
+This structure enables LLMs to generate the next entity naturally. Entities
+and relations can be represented in indexed (e.g., 1024) or lexical (e.g., Citi-
+zen_(Nigeria)) format. Previous studies [3] have shown that both formats yield
+similar accuracy, but the indexed format significantly reduces prompt consump-
+tion. In practice, we represent relations in their lexical form, such as ’Accuse’, to
+leverage the LLM’s internal knowledge. Conversely, entities are denoted by in-
+dexed identifiers to minimize prompt length and prevent potential data leakage.
+Note that, each integer (i.e. "0-10") is treated as a single token. For example,
+the entity "1024" is split into multiple tokens: "1", "0", "2", and "4".
+Beam Sequence-Level (BSL) GenerationSince entities may consist of mul-
+tiple tokens, we cast TKG forecasting as a sequence-level generation task and
+use a beam search strategy to efficiently decode the next entity distribution in
+a single forward pass (as shown in Figure 1 (c)). Beam search generates a set of
+
+===== PDF PAGE 5 =====
+SPARK: A Generative Framework for Refining LLMs in TKG Forecasting 5
+candidate sequences and selects the top-K with the highest probabilities:
+Pθ
+n
+y(i)
+t
+oN
+i=1
+
+=
+NY
+i=1
+Pθ
+
+y(i)
+t | xq, y1:i−1
+t
+
+(2)
+where y(n)
+t is then-th token in the generated sequence at timestampt. The beam
+search algorithm proceeds until the sequence is complete, either by reaching the
+maximum length or generating a stop token "]". Compared to iterative K-times
+generation[6]orinstruction-basedmethods[11,12],beamsearchismoreefficient,
+reduces computational overhead, and directly outputs the probability for each
+sequence—crucial for integrating with the adapter framework. At this stage, it
+is compatible with most open-source models but may not work with certain
+API-based models like ChatGPT.
+Output Next-Entity DistributionThe top-K sequences from the LLM are
+mapped to entities using the entity mapping functionMent. It operates as fol-
+lows: If the output is a valid entity index, it converts the index string to an
+integer. For invalid outputs, such as out-of-vocabulary tokens or unexpected
+answers, the outputs are simply discarded. Next, we apply a softmax to the
+top-K predicted entities, setting the probabilities of all other entities to zero to
+form a complete entity distribution. Formally, the next-entity output distribu-
+tion Pθ(o | F (Gs
+<t, q)) is defined as:
+Pθ(o) = softmax ({Pθ(ea1 ), . . . , Pθ(eaK )}) ∪ {0 for all other entities} (3)
+where ea∗ ∈ A q
+LLM and Pθ(ea∗ ) are the predicted probability assigned to the
+entity ea∗.Ifnoentitiescanbeextracted,wesettheoutputasazerodistribution.
+3.2 TKG Adapter for Refinement
+To refine the LLM’s next-entity output, we integrate traditional TKG forecast-
+ing models as adapters within a side-tuning framework. These adapters, with
+adjustable parameters ϕ, take the entire historical graph as input and compute
+the next-entity distribution, represented as Pϕ(o|G<t, q). This distribution is
+then used to refine the LLM’s output. While LLMs typically focus on local in-
+formation and textual correlations, these adapters integrate multi-hop reasoning
+and logical rules, providing more context-aware information and complementing
+the LLM’s structural reasoning capabilities. We explored the following two types
+of traditional TKG forecasting adapters.
+GNN-based Adapter Given that a TKG is a sequence of graphs, GNNs
+are widely used in traditional TKG forecasting methods when combing with
+sequence models [4,13]. Unlike LLMs, GNN-based methods excel at capturing
+temporal patterns, providing complementary strengths to LLMs’ text-based rea-
+soning, making them ideal adapters for enhancing TKG forecasting. Among the
+
+===== PDF PAGE 6 =====
+6 G. Yin et al.
+available GNN-based methods, we implement xERTE [1], an explainable GNN
+that expands and prunes subgraphs hop-wise, offering both strong performance
+and interpretability by revealing influential nodes in LLM integration.
+Rule-based Adapter In addition to GNN-based models, another prominent
+line of work employs symbolic frameworks to learn explicit temporal logical rules.
+One pioneering approach, TLogic [7], extracts temporal walks from graphs and
+generalizecyclictemporalrulesofform: (e1, rh, el+1, tl+1) ← ∧ l
+i=1 (ei, ri, ei+1, ti),
+t1... ≤ tl ≤ tl+1. Recently, neuro-symbolic methods have emerged, combining
+neural embeddings with explicit rule learning and inference, blending the inter-
+pretability of symbolic models with the parameter-sharing capabilities of neural
+networks [9]. Inspired by neuro-symbolic approaches, we adapt TLogic to func-
+tion as an adapter for LLMs. Specifically, we make the weights of each mined
+rule learnable. For the query(eq, rq, ?, tq) with a ruleRj having a rule headrq
+and a rule bodyL = (r1, ..., rl), the confidence of ruleRj is computed as:
+Embϕ(L) = LST Mϕ(r1, ..., rl) (4)
+Conf (Rj) = sim (Embϕ(rq), Embϕ(L)) + exp(−λ(tq − tl)) (5)
+where λ > 0 is a hyperparamter. By traversing all corresponding rules, we obtain
+the candidate entity setAq
+Ada and the sum of their confidences. As described in
+Sec 3.1, we then generate the next-entity distribution of the adapter.
+3.3 Dynamic Adapting and Training
+Following inference-time algorithms, we refine the next-entity distribution of
+LLM using the TKG adapter, denoted as:
+Pθ←ϕ(o|G<t, q) ∝ Pθ(o|F (Gs
+<t, q))Pϕ(o|G<t, q) (6)
+Unlikestaticmodelfusion,ourapproachdynamicallyweightstheadapterdis-
+tribution based on the query. For GNN-based adapter, the weight of the adapter
+distribution is calculated using MLPs with a Sigmoid activation function, where
+the learned query relation embeddings serve as the input. For rule-based adapter,
+we directly average the two distributions as the adapter internally calculates
+query-dependent rule weights. This adaptive weighting allows the model to bal-
+ance LLM reasoning with structural information. Finally, we train the adapter
+parameter ϕ using a binary cross-entropy (BCE) loss:
+L =
+|E|X
+j=1
+yj logPθ←ϕ(oj|G<t, q) − (1 − yj) log [1 − Pθ←ϕ(oj|G<t, q)] (7)
+where oj is a candidate, withyj = 1 for the true target andyj = 0 otherwise.
+
+===== PDF PAGE 7 =====
+SPARK: A Generative Framework for Refining LLMs in TKG Forecasting 7
+4 Experiments
+In the experiments, we delve into these research questions:(RQ1)How do LLMs
+with SPARK compare to original LLMs, traditional TKG forecasting methods
+and LLMs with instruction tuning (IT) in terms of accuracy?(RQ2) How does
+SPARK perform under inductive generalization scenes?(RQ3) How efficient
+is SPARK compared to IT methods?(RQ4) Ablation study for the two key
+innovations in SPARK.
+4.1 Experimental Settings
+Datasets To facilitate comparison with previous baselines (especially LLM-
+based), we evaluate SPARK on TKG forecasting using three widely adopted pub-
+lic datasets [2]: ICEWS14, ICEWS18 , and GDELT. ICEWS14 and ICEWS18
+are subsets extracted from the Integrated Crisis Early Warning System, which
+contain international daily events from 2014 and 2018, respectively. GDELT is
+a catalog of human societal-scale behavior extracted from news media. To train
+the adapter, we follow the same data split as in previous work [6] to ensure a
+fair comparison. The datasets are split into training, validation, and test sets,
+with the timestamps in each set occurring sequentially. The detailed statistics
+of the datasets are shown in Table 1.
+T able 1.The statistics of the datasets.
+Datasets # E # R # Train # Valid # Test Interval
+ICEWS14 7,128 230 74,854 8,514 7,317 1 day
+ICEWS18 23,033 256 373,018 45,995 49,545 1 day
+GDELT 5,850 238 79,319 9,957 9,715 15 mins
+Baselines We evaluate SPARK against various baselines to measure its im-
+provement over original LLMs and its performance compared to adapter-only
+and LLM-enhanced methods:(1) Traditional TKG forecasting methods,
+which include embedding-based models like xERTE [1] and RE-GCN [4], as well
+as rule-based method like TLogic [7]. As our focus is on measuring SPARK’s
+improvement over original LLMs, we omit other unrelated TKG methods.(2)
+LLM-based methods. When applied to TKG forecasting, LLM-based meth-
+ods must be combined with retrieval strategies due to the limited input length.
+Two representative approaches are ICL (entity-key based) [3] and TLR (rule-
+based) [6], which are combined with LLama2-7B, GPT-NeoX-20B, and InterLM2
+in previous studies with reported results. We also consider causal rule mining
+(InternLM2-7B-ONSEP) [12]. Models like CoH [11] are excluded due to differing
+evaluation settings. We refer to SPARK combined with the GNN-based adapter
+asSPARK(G)and with the rule-based adapter asSPARK(R). Since SPARK
+is plug-and-play, we integrate it into both LLM-ICL and LLM-TLR.
+
+===== PDF PAGE 8 =====
+8 G. Yin et al.
+Implementation Details We follow standard evaluation settings, including
+time-aware filtering, single-step prediction, and Hits@K metrics. When imple-
+menting, we use the efficient LLM inference framework vLLM to precompute the
+LLMs’ output distributions and store the results. For each dataset, we set the
+training epochs to 5, the learning ratelr to 1e-4, the batch sizeρ to 128. In all
+experiments, models are trained and tested three times with different random
+seeds, and the mean performance is reported.
+T able 2.Main performance comparison.◦ indicates training a traditional small model,
+✓indicates training the LLM model, and %indicates no extra training. △ Improve
+represents the percentage improvement over the original LLM. For all baselines, we use
+the reported results from previous studies [6] (iterative K-times generation) and [12]
+(instruction-based top-K generation) conducted under the same settings.
+Method TypeModel Train ICEWS14 ICEWS18 GDELTHits@1 Hits@3 Hits@10Hits@1 Hits@3 Hits@10Hits@1 Hits@3 Hits@10Embed-basedxERTE ◦ 0.330 0.454 0.5700.209 0.335 0.4620.085 0.159 0.265RE-GCN ◦ 0.313 0.473 0.6260.223 0.367 0.5250.084 0.171 0.299Rule-based TLogic ◦ 0.332 0.476 0.6020.204 0.336 0.480.113 0.2120.351
+LLM-basedInternLM2-7B-ONSEP% 0.330 0.464 0.5700.200 0.324 0.443- - -
+LLMsw/woSPARK
+InternLM2-ICL% 0.301 0.432 0.560.172 0.289 0.4340.084 0.152 0.254InternLM2-ICL+SPARK(R)◦ 0.351 0.493 0.6010.197 0.328 0.4350.108 0.191 0.281InternLM2-ICL+SPARK(G)◦ 0.359 0.507 0.6240.202 0.339 0.4820.109 0.194 0.302△Improve (R) 16.61% 14.12% 7.32%14.53% 13.49% 0.23%28.57% 25.66% 10.63%△Improve (G) 19.27% 17.36% 11.43%17.44% 17.30% 11.06%29.76% 27.63% 18.90%
+Llama2-7B-ICL% 0.252 0.427 0.5040.127 0.272 0.3230.06 0.164 0.246Llama2-7B-ICL + SPARK(R)◦ 0.366 0.515 0.6160.219 0.352 0.4760.117 0.21 0.307Llama2-7B-ICL+ SPARK(G)◦ 0.362 0.5170.6350.21 0.356 0.4990.118 0.211 0.326△Improve (R) 45.24% 20.61% 22.22%72.44% 29.41% 47.37%95.00% 28.05% 24.80%△Improve (G) 43.65% 21.08% 25.99%65.35% 30.88% 54.49%96.67% 28.66% 32.52%
+GPT-NeoX-20B-TLR% 0.35 0.474 0.5750.211 0.339 0.4560.102 0.167 0.273GPT-NeoX-20B-TLR + SPARK(R)◦ 0.361 0.495 0.6050.209 0.338 0.4510.123 0.218 0.305GPT-NeoX-20B-TLR + SPARK(G)◦ 0.3720.5170.6420.215 0.35 0.4950.124 0.216 0.331△Improve (R) 3.14% 4.43% 5.22%-0.95% -0.29% -1.10%20.59% 30.54% 11.72%△Improve (G) 6.29% 9.07% 11.65%1.90% 3.24% 8.55%21.57% 29.34% 21.25%
+Llama2-7B-TLR + IT! 0.369 0.475 0.5320.2420.3720.4210.1390.2250.304Llama2-7B-TLR + SPARK(R)◦ 0.358 0.504 0.6090.222 0.356 0.4780.13 0.222 0.319Llama2-7B-TLR + SPARK(G)◦ 0.3710.5200.6380.2330.373 0.5090.1310.2290.350
+4.2 Experimental Analysis
+MainResults(RQ1) FromTable2,weobserve: (1)EffectivenessofSPARK:
+SPARK consistently enhances LLM performance, especially making smaller 7B
+models competitive, demonstrating its cost-effective reasoning enhancement.(2)
+SPARK vs. Traditional Methods:SPARK outperforms traditional methods
+like TLogic and xERTE by intelligently combining their strengths with LLMs.
+It adapts to when traditional models excel and when LLMs perform better.(3)
+SPARK vs. IT:SPARK achieves comparable performance to IT-tuned mod-
+els with fewer resources, eliminating costly fine-tuning and manual instructions.
+(4) SPARK(R) vs. SPARK(G):SPARK(G) excels SPARK(R) (especially
+in Hits@10) due to xERTE’s large-scale neighborhood exploration and larger
+adaptable parameter space, while SPARK(R) with TLogic provides explainable
+symbolic reasoning but captures fewer broad patterns.
+
+===== PDF PAGE 9 =====
+SPARK: A Generative Framework for Refining LLMs in TKG Forecasting 9
+Generalization Ability (RQ2) One of the most significant advantages of
+LLMs is their cross-domain generalization ability. To assess this, we compared
+SPARK with IT. To be specific, we trained Llama2-7B-TLR on ICEWS14 and
+evaluated the models on ICEWS18 and GDELT. As shown in Figure 3, both
+SPARK(R)-Cross and SPARK(G)-Cross perform comparably to models trained
+on target datasets. SPARK also exhibits smaller performance drops than IT in
+Hits@3 and Hits@10, demonstrating stronger robustness.
+HITS@1 HITS@5 HITS@10
+0.0
+0.1
+0.2
+0.3
+0.4
+0.5
+0.6
+0.7Values
+0.242
+0.372
+0.421
+0.227
+0.362
+0.440
+0.233
+0.373
+0.509
+0.235
+0.375
+0.508
+0.222
+0.356
+0.478
+0.202
+0.355
+0.487
+ICEWS18
+Method
+IT
+SPARK(G)
+SPARK(R)
+Cross Domain or Not
+Normal
+Cross
+HITS@1 HITS@5 HITS@10
+0.0
+0.1
+0.2
+0.3
+0.4
+0.5Values
+0.139
+0.223
+0.304
+0.137
+0.203
+0.276
+0.131
+0.229
+0.350
+0.124
+0.218
+0.336
+0.130
+0.222
+0.319
+0.126
+0.230
+0.333
+GDELT
+Method
+IT
+SPARK(G)
+SPARK(R)
+Cross Domain or Not
+Normal
+Cross
+Fig. 3. Results of cross-domain generalizability experiments. The Cross ones (shaded)
+are trained on ICEWS14, while the Normal ones (solid) are trained on specific datasets.
+Efficiency (RQ3) SPARK is a cost-effective method for refining LLMs for
+TKG forecasting. To demonstrate this, we compare SPARK(G) and SPARK(R)
+with GenTKG [6], which uses IT (LoRA rank of 8) and an instruction-based
+iterative K times generation. As shown in Table 3, SPARK reduces training and
+inference time per iteration, ensuring high efficiency. This is achieved through
+three key factors: 1) Its instruction-free design halves prompt length, 2) As an
+end-to-end inference-time adapter, LLM results can be pre-stored when training,
+and 3) BSL generation is more efficient than iterative top-K generation.
+T able 3. Efficiency analysis on ICEWS14. We report the time per batch (s/it) using
+a Nvidia A100 GPU. Note that the inference time is the sum of LLM and the adapter.
+Method Prompt Length T raining Time Inference Time
+GenTKG (IT, Iterative K) 2435.3 75.86 72.41
+SP ARK (G) 1389.4 2.11 19.62
+SP ARK (R) 1389.4 13.37 29.24
+Ablation Study (RQ4) We conduct ablation studies to assess each compo-
+nent’s contribution, with results shown in Table 4. For the BSL Generation
+ablation, we replace it with iterative top-K generation [6]. We found that BSL
+generation significantly boosts performance across all datasets, making it poten-
+tially useful for applications requiring top-K generation. TKGAdapter primarily
+improves HITS@10, emphasizing its role in refining predictions through broader
+structural reasoning.
+
+===== PDF PAGE 10 =====
+10 G. Yin et al.
+T able 4.Results of ablation study for SPARK.
+Model ICEWS14 ICEWS18 GDEL T
+Hit@1 Hit@10 Hit@1 Hit@10 Hit@1 Hit@10
+SP ARK(G) 0.371 0.638 0.233 0.509 0.131 0.350
+- BSL Generation 0.249 0.561 0.185 0.439 0.104 0.298
+- TKGAdapter 0.368 0.601 0.218 0.458 0.128 0.316
+5 Conclusion And Discussion
+We introduce SPARK, a sequence-level generation and proxy adapting frame-
+work for refining LLMs for TKG forecasting at inference time. By leveraging
+beam sequence-level generation and TKG-specific adapters, SPARK enhances
+predictive accuracy and efficiency, making it a practical solution for real-world
+applications. Looking ahead, SPARK holds great potential for expanding into
+multi-step temporal reasoning with reinforcement learning.
+Acknowledgments. This work was supported by the Natural Science Foundation
+of Heilongjiang Province of China (Grant No. LH2023F018), and the Fundamental
+Research Funds for the Central Universities (Grant No. LH2023F018).
+References
+1. Han, Z., et al.: Explainable subgraph reasoning for forecasting on temporal knowl-
+edge graphs. In: ICLR (2021)
+2. Jin, W., et al.: Recurrent event network: Autoregressive structure inferenceover
+temporal knowledge graphs. In: EMNLP. pp. 6669–6683 (2020)
+3. Lee, D., et al.: Temporal knowledge graph forecasting without knowledge using
+in-context learning. In: EMNLP. pp. 544–557 (2023)
+4. Li, Z., et al.: Temporal knowledge graph reasoning based on evolutional represen-
+tation learning. In: SIGIR. p. 408–417 (2021)
+5. Li, Z., et al.: Complex evolutional pattern learning for temporal knowledge graph
+reasoning. In: ACL. pp. 290–296 (2022)
+6. Liao, R., et al.: Gentkg: Generative forecasting on temporal knowledge graph with
+large language models. In: Findings of NAACL. pp. 4303–4317 (2024)
+7. Liu, Y., et al.: Tlogic: Temporal logical rules for explainable link forecasting on
+temporal knowledge graphs. In: AAAI. pp. 4120–4127 (2022)
+8. Lu, X., et al.: Inference-time policy adapters (IPA): tailoring extreme-scale lms
+without fine-tuning. In: EMNLP. pp. 6863–6883 (2023)
+9. Singh, I., et al.: Neustip: A neuro-symbolic model for link and time prediction in
+temporal knowledge graphs. In: EMNLP. pp. 4497–4516 (2023)
+10. Wang, J., et al.: Large language models-guided dynamic adaptation for temporal
+knowledge graph reasoning. In: NIPS. vol. 37, pp. 8384–8410 (2024)
+11. Xia, Y., et al.: Chain-of-history reasoning for temporal knowledge graph forecast-
+ing. In: Findings of ACL. pp. 16144–16159 (2024)
+12. Yu,X.,etal.:Onsep:Anovelonlineneural-symbolicframeworkforeventprediction
+based on large language model. In: Findings of ACL. pp. 6335–6350 (2024)
+13. Zhu, C., et al.: Learning from history: Modeling temporal knowledge graphs with
+sequential copy-generation networks. In: AAAI. pp. 4732–4740 (2021)

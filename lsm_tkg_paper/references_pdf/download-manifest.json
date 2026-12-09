@@ -1,0 +1,100 @@
+[
+  {
+    "id": "P01-STK-Adapter",
+    "url": "https://aclanthology.org/2026.acl-long.905.pdf",
+    "pages": 16,
+    "characters": 64407,
+    "status": "downloaded"
+  },
+  {
+    "id": "P02-ExE-LLM",
+    "url": "https://aclanthology.org/2026.findings-acl.266.pdf",
+    "status": "downloaded",
+    "pages": 23,
+    "characters": 88978
+  },
+  {
+    "id": "P03-CRI",
+    "url": "https://aclanthology.org/2026.findings-acl.1471.pdf",
+    "pages": 13,
+    "characters": 50472,
+    "status": "downloaded"
+  },
+  {
+    "id": "P04-RECIPE-TKG",
+    "url": "https://aclanthology.org/2026.eacl-long.86.pdf",
+    "pages": 23,
+    "characters": 78476,
+    "status": "downloaded"
+  },
+  {
+    "id": "P06-Distribution-Shifts",
+    "url": "https://arxiv.org/pdf/2607.09232",
+    "pages": 21,
+    "characters": 57367,
+    "status": "downloaded"
+  },
+  {
+    "id": "P07-ICL-TKG",
+    "url": "https://aclanthology.org/2023.emnlp-main.36.pdf",
+    "pages": 14,
+    "characters": 56806,
+    "status": "downloaded"
+  },
+  {
+    "id": "P08-GenTKG",
+    "url": "https://aclanthology.org/2024.findings-naacl.268.pdf",
+    "pages": 15,
+    "characters": 59531,
+    "status": "downloaded"
+  },
+  {
+    "id": "P09-CoH",
+    "url": "https://aclanthology.org/2024.findings-acl.955.pdf",
+    "status": "downloaded",
+    "pages": 16,
+    "characters": 59542
+  },
+  {
+    "id": "P10-LLM-DA",
+    "url": "https://proceedings.neurips.cc/paper_files/paper/2024/file/0fd17409385ab9304e5019c6a6eb327a-Paper-Conference.pdf",
+    "pages": 27,
+    "characters": 81646,
+    "status": "downloaded"
+  },
+  {
+    "id": "P11-AnRe",
+    "url": "https://aclanthology.org/2025.acl-long.231.pdf",
+    "status": "downloaded",
+    "pages": 19,
+    "characters": 68076
+  },
+  {
+    "id": "P12-G2S",
+    "url": "https://aclanthology.org/2025.findings-acl.1077.pdf",
+    "pages": 12,
+    "characters": 48668,
+    "status": "downloaded"
+  },
+  {
+    "id": "P13-SPARK",
+    "url": "https://arxiv.org/pdf/2503.22748",
+    "pages": 10,
+    "characters": 29600,
+    "status": "downloaded"
+  },
+  {
+    "id": "P14-LLM-DR",
+    "url": "https://ojs.aaai.org/index.php/AAAI/article/download/33249/35404",
+    "pages": 9,
+    "characters": 48069,
+    "status": "downloaded"
+  },
+  {
+    "id": "P18-BridgeMem",
+    "url": "https://arxiv.org/pdf/2609.29268",
+    "pages": 5,
+    "characters": 29235,
+    "status": "downloaded"
+  }
+]

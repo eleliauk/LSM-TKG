@@ -1,0 +1,58 @@
+{
+  "probe": "Idea 2B - Two-Tier LSM (L0 Hot Trajectory + L1 Cold Per-Subject Quota) vs Raw-40",
+  "model": "deepseek-chat",
+  "n_facts": 222,
+  "wall_sec": 109.8,
+  "0_base_backbone": {
+    "count": 222,
+    "mrr": 0.463,
+    "hits@1": 0.3559,
+    "hits@3": 0.527,
+    "hits@10": 0.6667,
+    "hits@20": 0.6982
+  },
+  "llm_arms": {
+    "1_raw_40_events": {
+      "count": 222,
+      "mrr": 0.4965,
+      "hits@1": 0.3784,
+      "hits@3": 0.5856,
+      "hits@10": 0.6712,
+      "hits@20": 0.6982,
+      "avg_prompt_tokens": 862.2,
+      "prompt_token_reduction_pct": 0.0,
+      "p95_latency_ms": 2452.7,
+      "corr": 11,
+      "reg": 6,
+      "net": 5
+    },
+    "2_twotier_lsm_full": {
+      "count": 222,
+      "mrr": 0.4913,
+      "hits@1": 0.3829,
+      "hits@3": 0.5856,
+      "hits@10": 0.6577,
+      "hits@20": 0.6982,
+      "avg_prompt_tokens": 596.8,
+      "prompt_token_reduction_pct": 30.8,
+      "p95_latency_ms": 1170.7,
+      "corr": 12,
+      "reg": 6,
+      "net": 6
+    },
+    "3_twotier_lsm_20pct_persubj": {
+      "count": 222,
+      "mrr": 0.4701,
+      "hits@1": 0.3604,
+      "hits@3": 0.5405,
+      "hits@10": 0.6667,
+      "hits@20": 0.6982,
+      "avg_prompt_tokens": 118.9,
+      "prompt_token_reduction_pct": 86.2,
+      "p95_latency_ms": 1763.1,
+      "corr": 2,
+      "reg": 1,
+      "net": 1
+    }
+  }
+}

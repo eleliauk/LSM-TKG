@@ -1,0 +1,58 @@
+{
+  "probe": "Idea 2 (LLM Side) - Raw Event Log vs LSM-Compacted Working Memory (200 ICEWS14 valid queries)",
+  "model": "deepseek-chat",
+  "n_facts": 222,
+  "wall_sec": 44.4,
+  "0_base_backbone": {
+    "count": 222,
+    "mrr": 0.463,
+    "hits@1": 0.3559,
+    "hits@3": 0.527,
+    "hits@10": 0.6667,
+    "hits@20": 0.6982
+  },
+  "llm_arms": {
+    "1_raw_40_events": {
+      "count": 222,
+      "mrr": 0.4998,
+      "hits@1": 0.3829,
+      "hits@3": 0.5856,
+      "hits@10": 0.6622,
+      "hits@20": 0.6982,
+      "avg_prompt_tokens": 925.6,
+      "prompt_token_reduction_pct": 0.0,
+      "p95_latency_ms": 2865.6,
+      "corr": 13,
+      "reg": 7,
+      "net": 6
+    },
+    "2_lsm_compacted_full": {
+      "count": 222,
+      "mrr": 0.4777,
+      "hits@1": 0.3694,
+      "hits@3": 0.5541,
+      "hits@10": 0.6622,
+      "hits@20": 0.6982,
+      "avg_prompt_tokens": 747.5,
+      "prompt_token_reduction_pct": 19.2,
+      "p95_latency_ms": 1471.7,
+      "corr": 12,
+      "reg": 9,
+      "net": 3
+    },
+    "3_lsm_pruned_20pct": {
+      "count": 222,
+      "mrr": 0.4612,
+      "hits@1": 0.3423,
+      "hits@3": 0.5405,
+      "hits@10": 0.6667,
+      "hits@20": 0.6982,
+      "avg_prompt_tokens": 598.6,
+      "prompt_token_reduction_pct": 35.3,
+      "p95_latency_ms": 1152.9,
+      "corr": 9,
+      "reg": 12,
+      "net": -3
+    }
+  }
+}

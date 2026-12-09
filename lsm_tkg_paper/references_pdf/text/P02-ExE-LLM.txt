@@ -1,0 +1,2148 @@
+
+===== PDF PAGE 1 =====
+Findings of the Association for Computational Linguistics: ACL 2026, pages 5383–5405
+July 2-7, 2026 ©2026 Association for Computational Linguistics
+From Implicit Graph Encoding to Explicit Evidence: A Training-Free
+LLM Framework for Temporal Knowledge Graph Reasoning
+Guo Tang1*, Ke Cheng3*, Huiming Fan1*, Heng Chang4*‡, Wenxiang Zheng1,
+Xianhao Ou1, Junjia Xiang1, Ming Liu1,2†, Yujun Zhou5, Lanyu Li5, Bing Qin1,2
+1Harbin Institute of Technology, Harbin, China 2Peng Cheng Laboratory, Shenzhen, China
+3Beihang University 4Tsinghua University
+5Nanjing Research Institute of Electronics Technology
+{gtang,mliu}@ir.hit.edu.cn ckpassenger@buaa.edu.cn
+Abstract
+Temporal Knowledge Graph (TKG) forecasting
+faces significant challenges due to distribution
+shifts and poor inductive generalization in para-
+metric models. While Large Language Models
+(LLMs) offer potent semantic reasoning, exist-
+ing LLM-based approaches struggle with im-
+plicit modality alignment and suboptimal graph
+linearization, failing to capture complex topolo-
+gies without retraining. To bridge this gap, we
+proposeExE-LLM, a training-free, test-time
+adaptive framework that reframes TKG predic-
+tion as explicit evidence-driven reasoning. Our
+core philosophy is to decouple topological cal-
+culation from semantic reasoning: a heuristic
+module translates latent graph signals into nat-
+ural language evidence, enabling the LLM to
+perform multi-source judgment. ExE-LLM in-
+corporates a task-aware scheduler for test-time
+adaptation, a heuristic synthesizer for explicit
+modality alignment, and a self-diagnosis mod-
+ule for iterative optimization. Extensive ex-
+periments on four benchmarks demonstrate
+that ExE-LLM achieves SOTA performance
+in inductive settings, significantly outperform-
+ing fully trained graph neural networks without
+updating LLM parameters. The source code is
+available at Github1.
+1 Introduction
+Temporal Knowledge Graphs (TKGs) structurally
+model dynamic facts via timestamped triplets,
+serving as the backbone for recommendation sys-
+tems and information retrieval (Leblay and Chekol,
+2018; García-Durán et al., 2018; Xiang et al., 2022;
+Wang et al., 2019; Liu et al., 2018). Traditionally,
+dominant paradigms rely on parametric modeling,
+formulating link prediction as autoregressive gen-
+eration or path-based reasoning over learned graph
+*Equal Contribution.
+†Corresponding Author.
+‡Project Leader.
+1https://github.com/JENLISA4EVER/ExE-LLM
+features (Li et al., 2022; Zhang et al., 2024; Li et al.,
+2021). While robust in closed environments, these
+methods exhibit a heavy reliance on training distri-
+butions: they often falter under distribution shifts,
+requiring retraining or fine-tuning, and struggle to
+generalize in inductive settings involving unseen
+entities or relations.
+Recently, Large Language Models (LLMs) have
+been explored for TKG tasks due to their seman-
+tic reasoning capabilities (Yang et al., 2023; Yuan
+et al., 2024). As shown in Fig. 1(a), early ap-
+proaches typically linearize graph structures into
+text (Lee et al., 2023; Xia et al., 2024), which of-
+ten leads to information loss and context trunca-
+tion, especially in long-horizon temporal reason-
+ing (Chang et al., 2025). Subsequent research intro-
+duced soft prompts or graph adapters to align graph
+and text modalities (Jiang et al., 2025; Chang et al.,
+2025) (see Fig. 1(b)). Yet, two critical bottlenecks
+remain: (1) Superficial Modality Alignment: Hard-
+coded sequences or implicit projections fail to en-
+able LLMs to genuinely perceive high-dimensional
+graph structures and temporal evolution patterns;
+(2) Residual Dependency: Most approaches still
+require co-training with GNN components, sacrific-
+ing the zero-shot capability of LLMs and limiting
+their utility in dynamic, open-ended environments.
+To address these limitations, we propose a
+paradigm shift: reframing TKG link prediction
+from "implicit topological inference via sequences"
+to "explicit evidence-driven semantic reasoning".
+Our core idea is to decouple graph computation
+from reasoning (see Fig. 1(c)). Since LLMs ex-
+cel at logical deduction but struggle with sparse
+graph signals, we design a training-free heuristic
+computation module acting as a lightweight fea-
+ture extractor. This module explicitly translates
+graph signals—such as structural paths, temporal
+windows, and semantic correlations—into compre-
+hensible natural language evidence for LLMs. Con-
+sequently, the inference task is transformed into
+5383
+
+===== PDF PAGE 2 =====
+?1
+?2
+?3
+?1
+?4
+?3
+?2
+???
+?? < ?
+?5
+?6
+Linearization
+Fixed Context Window
+（?1, ?1, ?1, ?1）[???]（?2, ?2, ?2, ?2）[???]. . . （??, ??, ? , ??+1）
+LLM
+Linearized Sequence
+Insufficient In-context 
+Learning
+Information
+Truncation/Noise
+?1
+?2
+?3
+?1
+?4
+?3
+?2
+?? < ?
+?5
+?6
+??+1
+Seen Nodes
+Unseen Nodes
+(Inductive)
+Trained
+GNN
+Encoder
+Seen Node Path
+(Success)
+Implicit Projection (Soft Prompt)
+Unreliable
+Embedding
+Unseen Node Path
+(Inductive Failure)
+?1
+?2
+?3
+?1
+?4
+?3
+?2
+?? < ?
+?5
+?6
+Explicit Evidence-driven Reasoning (Ours)
+（??, ??, ? , ??+1)
+Query
+Task-Aware
+Scheduler
+Recall 
+Quantity
+Heuristic 
+Weight
+Structural Signal
+(Random Projection)
+Temporal Signal
+(Activation Time)
+Semantic Signal
+(Embedding Sim.)
+Graph-to-text
+Translator
+Evidence 1:
+Node ?? interacts 
+with cluster ?...
+Evidence 2:
+The number of 
+common neighbors...
+Evidence 3:
+The semantic 
+similarity score...
+Natural Language 
+Evidence
+LLM
+Error 
+Cases
+Self-Diagnosis 
+Module
+Heuristic
+Evidence
+Synthesizer
+(Training-free)
+(a) (b)
+(c)
+Wrong
+prediction
+Analysis
+Examples
+Figure 1: Comparison of LLM-based paradigms for TKG prediction. (a) Sequence linearization for in-context
+learning; (b) Soft prompt or adapter-based graph–text alignment; (c) Our paradigm decouples graph computation
+from LLM reasoning, enabling explicit evidence-driven and inductive inference.
+a comprehensive reasoning process supported by
+multi-source heterogeneous evidence, preserving
+structural precision while leveraging LLM reason-
+ing.
+Based on this, we introduceExE-LLM(Explicit
+Evidence for LLM Reasoning), atraining-free,
+test-time adaptiveframework. It comprises three
+core components: (1)Task-Aware Scheduler: Gen-
+erates dynamic runtime parameters with query-
+aware context analysis, bypassing reliance on static
+training distributions. (2)Heuristic Evidence Syn-
+thesizer: Synthesizes graph signals into natural lan-
+guage evidence via multi-path retrieval and heuris-
+tic ranking, bridging the graph-text modality gap.
+(3)Self-Diagnosis Module: Enables immediate
+adaptation to inductive scenarios via feedback-
+driven failure analysis, eliminating the need for
+retraining.
+We conducted a comprehensive evaluation on
+four standard benchmarks (ICEWS14/15/1819,
+GDELT) (García-Durán et al., 2018; Jin et al.,
+2019; Leetaru and Schrodt, 2013) covering link
+prediction and node retrieval tasks (Zhang et al.,
+2024). Using LLM as the core reasoner,ExE-LLM
+achieves SOTA performance in inductive set-
+tings, significantly outperforming baselines includ-
+ing trained GNNs. Ablation studies further verify
+the necessity of multi-path retrieval and dynamic
+scoring, as well as the interpretability of adaptive
+parameters.
+Our contributions are summarized as follows:
+• A training-free test-time adaptive framework:
+ExE-LLM achieves efficient adaptation to dy-
+namic scenarios through test-time computation
+without gradient-based training, extending induc-
+tive generalization.
+• A novel paradigm for explicit modality align-
+ment: We move beyond implicit projection, uti-
+lizing heuristic computation to "translate" graph
+and temporal information into natural language
+evidence, achieving faithful alignment between
+graph topology and the LLM semantic space.
+• New SOTA in inductive settings: Our approach
+significantly outperforms fully trained special-
+ized graph models in inductive settings, validat-
+ing the efficacy of "reasoning over memoriza-
+tion" in dynamic graphs.
+2 Preliminaries
+Temporal Knowledge GraphA Temporal
+Knowledge Graph (TKG) is defined as a tem-
+porally ordered sequence of facts, denoted by
+G=e 1,e 2,...,eN. Each fact ek is a quadruple
+(u,r,v,t) , where u,v∈E are the head and tail
+entities from the entity setE,r∈Ris a relation
+from the relation setR, andt∈Tis the timestamp
+from a discrete timestamp set T . The sequence
+follows chronological order: for any k < j, the
+timestamps satisfytk≤tj. Equivalently, a TKG
+can be represented as a sequence of timestamp-
+specific subgraphsG=G 1,G 2,...,G|T|, whereGt
+5384
+
+===== PDF PAGE 3 =====
+contains all facts occurring at timestampt.
+Link Prediction on TKGLink prediction on
+TKG aims to forecast future facts based on his-
+torical observations. Given the historical graph
+G<tq ={(u,r,v,t)∈G|t < tq}, which includes
+all facts before a query timestamp tq, the task
+is to predict the missing tail entity for a query
+(uq,rq,?,t q). The model ranks candidate entities
+v∈Eaccording to their plausibility of completing
+the query quadruple, with the objective of assign-
+ing the highest rank to the ground-truth entity vq.
+3 Methodology
+We present ExE-LLM, a training-free, test-time
+adaptive framework that decouples graph compu-
+tation from semantic reasoning, addressing graph-
+text modality alignment while improving gener-
+alization via dynamic parameterization. As illus-
+trated in Fig. 2, given a query, ExE-LLM derives
+adaptive inference hyperparameters from both local
+query context and global TKG statistics. Guided
+by these parameters, it retrieves and ranks candi-
+date nodes from multiple graph perspectives using
+a bidirectional heuristic model, and synthesizes
+ranked candidates and explicit graph signals into
+structured textual evidence. Together with dynam-
+ically selected few-shot demonstrations, this evi-
+dence prompts the LLM for multi-evidence reason-
+ing. Finally, ExE-LLM extracts reusable reasoning
+cases from erroneous predictions and maintains a
+dynamic case library to support subsequent infer-
+ence.
+3.1 Task-Aware Scheduler
+The Task-Aware Scheduler aims to adaptively con-
+figure the inference strategy for each query by an-
+alyzing its specific structural and temporal con-
+text. It computes query-specific hyperparameters
+Θ ={kstr,ktem,ksem,α,β}from local history
+ofu and global TKG statistics, controlling recall
+budgets and heuristic fusion weights (details in
+App. A).
+Query-Aware Context Analysisextracts three
+signals for node u at time T : structural popular-
+ityℓu = log(du + 1), temporal recency ∆T u =
+T−tlast, and semantic ambiguity σu (the stan-
+dard deviation of similarity scores to top semantic
+neighbors). These signals characterize whetheru
+is frequent, recent, or ambiguous.
+Dynamic Parameter Generationuses the above
+signals to set recall budgets kstr,ktem,ksem and
+fusion weights (α,β). Larger ℓu or smaller
+∆T u increases recall, while (α,β)trade off struc-
+tural/semantic similarity and history-driven consis-
+tency.
+3.2 Heuristic Evidence Synthesizer
+The synthesizer is designed to bridge the modality
+gap by transforming raw graph signals into prior-
+itized natural language evidence. It first retrieves
+potential candidate nodes through multiple graph
+paths, then evaluates their relevance using a bidi-
+rectional heuristic scoring mechanism, and finally
+translates the ranked candidates and graph signals
+related toq into structured textual descriptions for
+the LLM. We summarize the procedure in Algo-
+rithm 1.
+Multi-path Recallconstructs C=Vstr∪
+Vtem∪Vsemwith dynamically allocated budgets
+(kstr,ktem,ksem).Vstr contains nodes with the
+largest common-neighbor counts w.r.t. u;Vtem
+contains the most recently activated nodes before
+T ;Vsem contains nearest neighbors of u in the
+pretrained embedding space.
+Heuristic RankingHeuristic ranking follows the
+principle that a plausible future link should be si-
+multaneously consistent with historical interaction
+patterns and homogeneous with the query node in
+both structural and semantic spaces. Given the can-
+didate setC, we assign each v∈Ca scalar score
+by bidirectionally modeling interaction compati-
+bility and feature similarity, and rank candidates
+accordingly.
+Source-centric modeling.We first evaluate
+how well a candidate v aligns with the histori-
+cal interaction context of the query node u. Let
+Hu ={(pi,ri,ti)|ti < T}denoteu’s historical
+interactions before time T . Each history item is
+weighted by an exponential time decay
+wi = exp(−λ(T−ti))∑
+j exp(−λ(T−tj)).(1)
+For candidatev, we compute its similarity to each
+historical partnerpi in both structural and semantic
+spaces. When relation semantics are enabled, the
+semantic context is shifted by the corresponding
+relation embedding. The source-centric score is
+5385
+
+===== PDF PAGE 4 =====
+①Task-Aware Scheduler
+(Test-time Adaptation)
+②Heuristic Evidence Synthesizer
+(Explicit Graph-to-text Translation)
+③Self-Diagnosis Module
+(Test-time Inference)
+Query: (u, r, ?, T)
+Query-aware Context
+Analysis
+?1
+?2
+?3
+?1
+?4
+?3
+?2
+?? < ?
+?5
+?6
+Analyze
+Ø Node Degree
+Ø Semantic gap
+Ø Sparsity
+? ??
+Dynamic Parameter
+Generation
+Feature
+? ???
+ ? ???
+? ???
+ ? , ?
+Multi-Path Graph Signal Retrieval
+? ???
+? ???
+? ???
+Structural Recall (? ???)
+? ? ???
+# Common Neighbor 
+Candidate
+? ???
+??
+? ?? ?
+??? −1
+Temporal Recall (? ??? )
+Recently Activated Nodes
+Candidate
+? ?? ?
+Semantic Recall (? ??? )
+Pretrained
+Embeddings
+Cosine
+Similarity
+Candidate
+? ?? ?
+Heuristic
+Ranking &
+Filtering
+(using ? , ? )
+Ranked
+Candidates &
+Graph Signals
+Graph-to-text
+Translator
+Explicitly convert 
+natural signals
+Evidence A: For node u, These links 
+have definitely happened ...
+Evidence B: These links are highly 
+likely to happen in the future: ...
+Evidence C: The number of common 
+neighbors between u and v is ...
+Evidence D: The semantic similarity 
+score between u and v is ...
+Multi-Evidence Text
+Query Muiti-
+Evidence 
+Text
+Few-shot
+Examples
+Prompt Construction Module
+LLM
+Prediction Output
+? 1
+? 2
+? 3
+Self-Diagnosis & 
+Feedback
+Wrong
+Prediction
+Case
+Analysis
+Few-shot
+Examples
+Dynamic 
+Case 
+Library
+Figure 2: Overview of ExE-LLM. (1) Task-Aware Scheduler performs query-aware analysis of the query and
+global statistics to generate adaptive runtime parameters. (2) Heuristic Evidence Synthesizer retrieves multi-view
+candidates and translates latent graph signals into explicit natural language evidence via bidirectional heuristic
+ranking. (3) Self-Diagnosis Module optimizes the inference context by analyzing failure cases to construct dynamic
+few-shot demonstrations.
+defined as
+ssrc(v) =
+∑
+i
+wi
+[
+αcos(zstr
+v ,z str
+pi )
++ (1−α) cos(zsem
+v ,z sem
+pi +z rel
+ri )
+]
+,
+(2)
+where zstr and zsem denote structural and semantic
+embeddings, respectively, andαbalances the two
+spaces.
+Destination-centric modeling.To capture recip-
+rocal compatibility, we further assess whether the
+query nodeu is consistent with the historical neigh-
+borhood of candidatev. LetHv ={(pj,tj)|tj <
+T}bev’s valid history, and define time-decayed
+weights ˜wj analogously. We aggregatev’s history
+into prototype embeddings
+¯zsem
+v =
+∑
+j
+˜wjzsem
+pj , ¯zstr
+v =
+∑
+j
+˜wjzstr
+pj,(3)
+and compute
+sstr(v) = cos(zstr
+u , ¯zstr
+v ),(4)
+ssem(v) = cos(zsem
+u , ¯zsem
+v ),(5)
+sdst(v) =αsstr(v) + (1−α)ssem(v).(6)
+Self-similarity.Independently, we measure di-
+rect homophily betweenuandv:
+s(self)
+str (v) = cos(zstr
+u ,z str
+v ),(7)
+s(self)
+sem (v) = cos(zsem
+u ,z sem
+v ),(8)
+sself(v) =αs(self)
+str (v) + (1−α)s(self)
+sem (v).(9)
+Score fusion and ranking.The interaction con-
+sistency score is obtained by averaging the two
+directional terms,
+sint(v) =
+{ssrc(v)+sdst(v)
+2 ,if bilateral modeling,
+ssrc(v),otherwise.
+(10)
+and the final heuristic score is
+S(v) =βsint(v) + (1−β)sself(v),(11)
+whereβcontrols the reliance on historical interac-
+tion patterns versus intrinsic similarity. Candidates
+are ranked byS(v) in descending order, yielding a
+prioritized list that balances temporal consistency,
+structural proximity, and semantic alignment for
+downstream evidence synthesis.
+5386
+
+===== PDF PAGE 5 =====
+Graph-to-Text TranslatorAfter ranking, we
+partition the scored candidate setC into potential
+future, ambiguous, and unlikely subsets, and ver-
+balize them as category-wise evidence. Final de-
+cisions are made pointwise over an option setO:
+for each (u,r,o,T) , we translate explicit signals
+between u and o (e.g., common neighbors, past
+frequency, semantic similarity) into anAdditional
+Contextblock.
+3.3 Self-Diagnosis Module
+This module implements a lightweight inference-
+time feedback mechanism without parameter up-
+dates. For each incorrect pointwise prediction
+(u,r,o,T) , ExE-LLM reconstructs the original
+multi-evidence prompt and queries the LLM for
+a brief explanation conditioned on the ground-truth
+outcome. The resulting explanation, together with
+the corresponding context and correct decision, is
+stored as a reasoning case in a bounded dynamic
+case library.
+During streaming inference, ExE-LLM incre-
+mentally updates (i) structural representations via
+random-projection-based aggregation, (ii) tempo-
+ral statistics such as recent node activation times,
+and (iii) the few-shot case library based on ob-
+served failures. A small number of recent cases
+are injected as few-shot demonstrations for subse-
+quent queries, providing adaptive reasoning priors
+aligned with evolving graph dynamics. Prompt
+templates are shown in Fig. 9 and 10. App. E pro-
+vides details of the LLM scoring functions.
+4 Experimental Setup
+DatasetsWe conduct experiments on two
+widely-used TKG datasets: the Integrated Cri-
+sis Early Warning System (ICEWS) dataset, in-
+cluding ICEWS14 (García-Durán et al., 2018),
+ICEWS05-15 (García-Durán et al., 2018), and
+ICEWS1819 (Jin et al., 2019) versions, and the
+Global Database of Events, Language, and Tone
+(GDELT) dataset (Leetaru and Schrodt, 2013) (de-
+tailed in Appendix B). Table 7 presents the statistics
+of the datasets.
+BaselinesFor dynamic graph models, we
+use standard baselines from the DTGB bench-
+mark2 (Zhang et al., 2024), including JODIE (Ku-
+mar et al., 2019), DyRep (Trivedi et al., 2019),
+TGAT (Xu et al., 2020), CAWN (Wang et al., 2022),
+2https://github.com/zjs123/DTGB
+TCL (Wang et al., 2021), GraphMixer (Cong et al.,
+2023), and DyGFormer (Yu et al., 2023). Regard-
+ing specialized TKG forecasting models, we in-
+clude strong baselines such as RE-GCN (Li et al.,
+2021), TiRGN (Li et al., 2022), and DiffuTKG (Cai
+et al., 2024). Finally, for training-free LLM-based
+approaches, we compare against ICL (Lee et al.,
+2023), GAD (Lei et al., 2025), and AnRe (Tang
+et al., 2025). Detailed descriptions of these base-
+lines are provided in Appendix C.
+Tasks & Evaluation MetricsWe conduct exper-
+iments on two fundamental tasks within both trans-
+ductive and inductive settings. Inductive setting
+follows DTGB: nodes appearing in test are unseen
+during training. For the future link prediction task,
+we report the standard metrics: Area Under the
+ROC Curve (AUC-ROC) and Average Precision
+(AP) scores. For the node retrieval task, we present
+the Hits@K metric, assessing performance at K=1,
+3, and 10.
+Implementation DetailsImplemented in Py-
+Torch, our framework utilizes Qwen3-8B3 (Yang
+et al., 2025) as the backbone and all-mpnet-base-
+v24 for semantic encoding. Structural features are
+derived via the Random Projection Module (Lu
+et al., 2024) (see Appendix D). Experiments are
+conducted on an NVIDIA A100 (80GB) GPU. Fol-
+lowing standard protocols (Zhang et al., 2024),
+datasets are split chronologically (70/15/15%). Re-
+sults report themean ± stdover three independent
+runs. Additional implementation details are pro-
+vided in Appendix F.
+5 Experimental Results
+5.1 Main Results
+Link PredictionTable 1 reports link prediction
+results underglobal randomnegatives, with com-
+plete results in Table 8. Dynamic-graph baselines
+are taken from DTGB (Zhang et al., 2024). We
+summarize the key observations below:
+• Under thetransductivesetting, LLM-based rea-
+soning methods are constrained by limited ac-
+cess to structural and temporal signals, leading to
+lower performance than trained GNN-based ap-
+proaches. Dynamic graph models that jointly cap-
+ture temporal and structural information achieve
+the strongest results. By explicitly integrating
+3https://huggingface.co/Qwen/Qwen3-8B
+4https://huggingface.co/sentence-transformers/all-mpnet-
+base-v2
+5387
+
+===== PDF PAGE 6 =====
+ICEWS14 ICEWS05-15 ICEWS1819 GDELTSetting Model AP AUC AP AUC AP AUC AP AUC
+TGAT 97.65 ± 0.08 97.42 ± 0.1098.94 ± 0.03 98.85 ± 0.0298.05 ± 0.52 97.87 ± 0.6593.42 ± 0.39 93.41 ± 0.46
+CA WN 96.79 ± 0.14 96.12 ± 0.1798.45 ± 0.08 98.16 ± 0.1098.38 ± 0.31 98.15 ± 0.4193.98 ± 0.36 94.19 ± 0.26
+DyGFormer97.77 ± 0.06 97.34 ± 0.0799.08 ± 0.02 98.93 ± 0.0398.84 ± 0.13 98.65 ± 0.2496.40 ± 0.02 96.48 ± 0.07
+RE-GCN96.26 ± 0.1495.99 ± 0.1597.91 ± 0.0697.77 ± 0.0698.39 ± 0.2598.35 ± 0.2495.66 ± 0.0895.72 ± 0.07
+TiRGN 96.20 ± 0.0895.99 ± 0.0797.45 ± 0.1497.27 ± 0.1597.85 ± 0.2097.84 ± 0.1894.80 ± 0.5294.87 ± 0.59
+DiffuTKG97.11 ± 0.0296.90 ± 0.0298.70 ± 0.0398.57 ± 0.0398.77 ± 0.0798.71 ± 0.0794.80 ± 0.1095.52 ± 0.03
+ICL 86.11 ± 0.0585.47 ± 0.0290.10 ± 0.0190.08 ± 0.0389.60 ± 0.0488.63 ± 0.0490.56 ± 0.0690.33 ± 0.07
+GAD 85.60 ± 1.0183.34 ± 1.0586.77 ± 0.8784.96 ± 0.7484.35 ± 1.0382.48 ± 1.0385.56 ± 0.6484.71 ± 0.74
+AnRe 86.45 ± 0.0486.34 ± 0.0291.88 ± 0.0791.76 ± 0.0890.98 ± 0.0990.00 ± 0.0883.71 ± 0.0281.86 ± 0.01
+tr.
+ExE-LLM98.01 ± 0.0497.94 ± 0.0399.15 ± 0.0599.02 ± 0.0699.18 ± 0.0399.15 ± 0.0397.69 ± 0.0897.73 ± 0.09
+TGAT 92.92 ± 0.12 92.64 ± 0.1196.58 ± 0.08 96.24 ± 0.0991.81 ± 0.56 91.51 ± 0.6175.00 ± 0.67 75.01 ± 0.74
+CA WN 90.50 ± 0.41 88.50 ± 0.4395.51 ± 0.24 94.44 ± 0.2894.06 ± 0.28 93.30 ± 0.7679.80 ± 0.16 79.09 ± 0.10
+DyGFormer92.84 ± 0.13 91.35 ± 0.1297.39 ± 0.05 96.85 ± 0.0496.65 ± 0.11 96.13 ± 0.1091.72 ± 0.14 91.35 ± 0.24
+RE-GCN88.60 ± 0.3488.20 ± 0.4194.00 ± 0.1393.80 ± 0.1394.84 ± 0.7594.78 ± 0.7382.69 ± 0.4382.19 ± 0.36
+TiRGN 89.09 ± 0.3088.95 ± 0.3692.58 ± 0.4392.32 ± 0.4393.95 ± 0.5494.10 ± 0.4580.92 ± 1.4680.22 ± 1.53
+DiffuTKG90.07 ± 0.3289.42 ± 0.3496.08 ± 0.0395.66 ± 0.0596.04 ± 0.1795.80 ± 0.1983.60 ± 0.0884.96 ± 0.06
+ICL 86.04 ± 0.0185.44 ± 0.0389.97 ± 0.0289.99 ± 0.0588.33 ± 0.0687.26 ± 0.0590.02 ± 0.0189.76 ± 0.01
+GAD 84.77 ± 1.4482.78 ± 1.2585.23 ± 0.7083.32 ± 0.6583.50 ± 0.0281.59 ± 0.0284.94 ± 2.2584.12 ± 2.40
+AnRe 85.12 ± 0.0284.86 ± 0.0390.97 ± 0.0390.75 ± 0.0690.47 ± 0.1689.36 ± 0.1980.78 ± 0.1278.43 ± 0.05
+in.
+ExE-LLM97.99 ± 0.0397.91 ± 0.0599.06 ± 0.0298.96 ± 0.0399.14 ± 0.0699.13 ± 0.0598.85 ± 0.0498.83 ± 0.02
+Table 1: Under the global negative sampling strategy, the performance comparison of various models on the link
+prediction task.tr .means transductive setting, andin.means inductive setting. The results of the dynamic graph
+models, TKG-specific models, and training-free LLM methods are respectively presented in the white, gray, and
+blue tables. The best performance within each setting is highlighted inbold.
+textual, structural, and temporal evidence, ExE-
+LLM attains state-of-the-art performance.
+• Under theinductivesetting, trained GNN-based
+methods exhibit notable performance degrada-
+tion, while LLM-based reasoning methods re-
+main largely stable, likely because they do not
+rely on learned entity embeddings. This high-
+lights the advantage of LLM-based reasoning
+for zero-shot dynamic adaptation. Benefiting
+from dynamic parameter coordination and self-
+diagnosis, ExE-LLM significantly outperforms
+all baselines.
+Node RetrievalTo evaluate robustness under dif-
+ferent negative samples, we adopt DTGB’s global
+random negative sampling to expand the candidate
+set to 99 negatives and rank 100 candidates (in-
+cluding the positive) by LLM prediction scores.
+As shown in Table 2, dynamic graph representa-
+tion learning methods exhibit strong stability on
+transductive data, whereas LLM-based methods
+show lower stability due to limited feature inter-
+action and high variance over multiple-choice out-
+puts. Despite this, ExE-LLM outperforms most
+trained GNN-based methods and substantially sur-
+passes other LLM-based approaches. Under the
+inductive setting, trained GNN methods degrade
+significantly, while ExE-LLM maintains strong per-
+formance, highlighting its superior out-of-domain
+generalization. Complete results are reported in
+Table 9.
+5.2 Ablation Study
+As shown in Table 3, we conduct ablation stud-
+ies on ICEWS1819 and GDELT to isolate the
+contribution of each component in ExE-LLM.
+Task-Aware Scheduler:Fixing recall budgets
+(w/o Adapt) leads to consistent performance drops,
+confirming the necessity of query-time adaptation
+under temporal distribution shifts. Similarly, en-
+forcingα=0(semantic-only) orα=1(structural-
+only) degrades accuracy, indicating that effective
+reasoning requires fusing both semantic and struc-
+tural views. Moreover, setting β=0(no history)
+or β=1(no self-similarity) further reduces per-
+formance, verifying the complementarity between
+historical aggregation and direct affinity.Multi-
+path Evidence Retrieval:Relying on any single
+retrieval path (time-active,structural, orsemantic)
+substantially degrades performance, demonstrat-
+ing that recency, topology, and content provide
+complementary and non-redundant evidence.Self-
+Diagnosis:Removing dynamic few-shot learning
+(w/o few-shot) results in notable performance de-
+clines across datasets, highlighting the effective-
+ness of transforming model errors into reusable
+corrective exemplars.
+Summary.Overall, the dynamic scheduler, multi-
+5388
+
+===== PDF PAGE 7 =====
+ICEWS14 ICEWS05-15 GDELTSetting Model Hit@1 Hit@3 Hit@10 Hit@1 Hit@3 Hit@10 Hit@1 Hit@3 Hit@10
+TGAT 63.29 ± 0.28 81.00 ± 0.3591.98 ± 0.3277.24 ± 0.3290.55 ± 0.64 96.49 ± 0.4141.35 ± 0.13 66.21 ± 0.19 88.17 ± 0.35CA WN47.86 ± 2.63 53.40 ± 3.39 56.53 ± 3.5758.21 ± 4.94 62.38 ± 5.53 64.88 ± 5.7342.53 ± 0.10 66.31 ± 0.17 87.47 ± 0.74DyGFormer69.61 ± 0.11 81.26 ± 0.18 86.12 ± 0.2278.01 ± 0.3286.90 ± 0.24 91.30 ± 0.2347.64 ± 0.08 70.89 ± 0.10 90.16 ± 0.11RE-GCN40.61 ± 0.2673.33 ± 0.2186.66 ± 1.0066.96 ± 0.2981.26 ± 0.9089.31 ± 1.45OOM OOM OOMTiRGN 45.60 ± 0.8377.29 ± 1.7485.23 ± 1.9564.97 ± 1.0384.97 ± 1.0389.95 ± 0.54OOM OOM OOMDiffuTKG53.07 ± 2.0378.29 ± 2.0487.48 ± 2.0670.39 ± 0.9586.63 ± 0.9591.85 ± 0.94OOM OOM OOMICL 30.77 ± 0.0735.77 ± 0.0443.22 ± 0.1436.05 ± 0.0547.09 ± 0.0950.02 ± 0.1316.91 ± 0.0321.01 ± 0.3729.09 ± 0.45GAD 40.45 ± 0.4145.10 ± 0.3249.88 ± 0.5243.10 ± 0.9849.37 ± 0.4554.87 ± 0.0827.95 ± 0.4831.50 ± 0.4336.71 ± 0.64AnRe 59.26 ± 0.0963.11 ± 0.0667.09 ± 0.0964.77 ± 0.7571.18 ± 0.0475.12 ± 0.3238.18 ± 0.1750.11 ± 0.1852.51 ± 0.91
+tr.
+ExE-LLM71.80 ± 0.0282.63 ± 0.0588.50 ± 0.0977.93 ± 0.0486.93 ± 0.0691.83 ± 0.0544.10 ± 0.1465.77 ± 0.2184.97 ± 0.11
+TGAT 37.35 ± 0.33 57.10 ± 0.42 77.47 ± 0.3856.64 ± 0.41 76.64 ± 0.63 89.83 ± 0.5426.30 ± 0.42 48.18 ± 0.55 73.29 ± 0.29CA WN36.30 ± 1.94 44.49 ± 2.86 49.48 ± 3.2749.29 ± 3.97 55.59 ± 5.11 59.25 ± 5.3629.16 ± 0.11 46.67 ± 0.61 69.25 ± 0.19DyGFormer50.18 ± 0.34 65.11 ± 0.65 74.60 ± 0.3263.94 ± 0.45 78.32 ± 0.32 86.12 ± 0.2436.81 ± 0.38 56.66 ± 0.26 78.44 ± 0.18RE-GCN34.64 ± 0.2154.26 ± 0.1165.41 ± 1.2546.78 ± 1.2266.32 ± 1.0876.13 ± 2.20OOM OOM OOMTiRGN 30.25 ± 0.9258.25 ± 1.4472.21 ± 1.9849.83 ± 0.5870.84 ± 0.2883.64 ± 1.38OOM OOM OOMDiffuTKG48.87 ± 2.9769.20 ± 2.9579.44 ± 2.9457.73 ± 1.4175.04 ± 1.4085.34 ± 1.41OOM OOM OOMICL 28.24 ± 0.0633.67 ± 0.0342.07 ± 0.0835.14 ± 0.3443.55 ± 0.0849.97 ± 0.0315.48 ± 0.3419.77 ± 0.4126.51 ± 0.45GAD 37.02 ± 0.2544.12 ± 0.9048.42 ± 0.2943.01 ± 0.7646.62 ± 0.7354.00 ± 0.5819.65 ± 0.5623.41 ± 0.5929.45 ± 0.68AnRe 54.84 ± 0.1161.08 ± 0.4366.63 ± 0.6762.36 ± 0.1270.94 ± 0.0873.43 ± 0.0935.58 ± 0.7845.50 ± 0.8548.60 ± 0.88
+in.
+ExE-LLM68.10 ± 0.0478.77 ± 0.0786.17 ± 0.0274.87 ± 0.0284.83 ± 0.0690.27 ± 0.1042.93 ± 0.1363.70 ± 0.1782.63 ± 0.22
+Table 2: Under the global negative sampling strategy, the performance comparison of various models on the
+node retrieval task.tr .means transductive setting, andin.means inductive setting. OOM means out-of-memory.
+The results of the dynamic graph models, TKG-specific models, and training-free LLM methods are respectively
+presented in the white, gray, and blue tables. The best performance within each setting is highlighted inbold.
+Variant ICEWS1819 GDELT
+AP AUC H@1 H@10
+tem-recall 98.27 98.20 28.67 67.98
+struc-recall 97.97 97.91 39.06 79.42
+sem-recall 98.54 98.49 43.15 83.93
+w/o adapt 98.61 98.56 38.93 79.28
+w/o struc-sim 98.04 97.96 36.95 77.10
+w/o sem-sim 98.57 98.52 37.23 77.84
+w/o int-score 97.49 97.43 30.99 70.53
+w/o self-score 98.46 98.41 38.14 78.41
+w/o few-shot 98.61 98.56 38.63 78.95
+ExE-LLM 99.18 99.15 44.10 84.97
+Table 3: Ablation study of ExE-LLM. ICEWS1819
+reports AP/AUC. GDELT reports Hits@1/Hits@10.
+path evidence retrieval, and self-diagnosis module
+are all indispensable for robust reasoning on stream-
+ing temporal knowledge graphs, jointly enabling
+ExE-LLM to maintain high predictive accuracy in
+dynamic environments.
+6 Analysis and Discussion
+6.1 Hard Negative
+To evaluate ExE-LLM’s ability to rank hard neg-
+ative samples retrieved by heuristic recall strate-
+gies, we construct the negative sampling pool ex-
+clusively from samples obtained via three recall
+strategies and test all LLM-based reasoning meth-
+ods under this setting. As shown in Table 4, the
+experiments reveal that when standard negative
+samples are replaced with hard negatives, the per-
+formance of all methods drops noticeably. Nev-
+ertheless, ExE-LLM maintains a relatively high
+accuracy, demonstrating that part of its effective-
+ness stems from the LLM’s enhanced capacity to
+leverage and reason over multiple sources of evi-
+dence.
+6.2 Parameter Sensitivity
+Figure 4 reports recall curves under three strate-
+gies as the recall budget (k) varies, while Figure 3
+shows the frequency distributions of (α)and (β).
+Across both ICEWS1819 and GDELT, the struc-
+tural budget (kstruc) exhibits the largest variation,
+whereas (ktime) remains stable and (ksem) varies
+only mildly. This pattern suggests that structural
+dynamics—such as degree bursts and community
+rewiring—constitute the primary source of non-
+stationarity, while event rates are relatively stable
+and semantic embeddings remain well calibrated.
+Accordingly, the scheduler expands (kstruc) to ac-
+commodate structural shifts, while keeping a con-
+sistent temporal window and adjusting semantic
+recall when necessary. The ((α,β))heatmaps peak
+around (α≈0.73–0.75)and (β≈0.65), indi-
+cating a preference for structural similarity and
+historical aggregation. Emphasizing structural sig-
+nals helps filter semantically plausible but struc-
+turally implausible distractors, while a moderately
+high (β)stabilizes decisions by aggregating reli-
+able historical partners without suppressing emerg-
+ing nodes. Overall, these adaptive behaviors align
+5389
+
+===== PDF PAGE 8 =====
+Model
+ICEWS1819 GDELT
+tr . in. tr . in.
+AP AUC-ROC AP AUC-ROC AP AUC-ROC AP AUC-ROC
+ICL 86.48 ± 0.12 85.51 ± 0.0785.32 ± 0.09 84.87 ± 0.0674.62 ± 0.07 74.07 ± 0.0674.58 ± 0.08 74.02 ± 0.05
+GAD 83.53 ± 0.72 82.35 ± 0.8183.41 ± 0.65 82.28 ± 0.7571.45 ± 0.16 70.30 ± 0.1171.38 ± 0.14 70.25 ± 0.09
+AnRe 91.47 ± 0.34 91.26 ± 0.3191.39 ± 0.28 91.19 ± 0.2880.24 ± 0.02 79.90 ± 0.2181.19 ± 0.04 80.15 ± 0.18
+ExE-LLM94.19 ± 0.06 94.10 ± 0.0594.14 ± 0.05 94.06 ± 0.0487.24 ± 0.08 87.12 ± 0.0487.97 ± 0.07 87.88 ± 0.03
+Table 4: Under the recall-pool negative sampling strategy, the performance comparison of LLM-based models on
+the link prediction task.tr .means transductive setting, andin.means inductive setting. The best performance is
+highlighted inbold.
+0.45 0.50 0.55 0.60 0.65 0.70 0.75
+0.63
+0.64
+0.65
+0.66
+0.67
+ICEWS1819
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Relative frequency
+0.45 0.50 0.55 0.60 0.65 0.70 0.75
+0.63
+0.64
+0.65
+0.66
+0.67
+GDELT
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Relative frequency
+Figure 3: The relative frequency distribution of (α,β)
+on ICEWS1819 and GDELT.
+with the underlying data characteristics, reflect-
+ing structure-dominated dynamics alongside steady
+temporal and semantic patterns. Appendix G pro-
+vides a hyperparameter sensitivity analysis of ExE-
+LLM.
+6.3 Contribution of the LLM
+To quantify the impact of heuristic computation
+and LLMs on prediction, we conducted an analysis
+by removing the LLM and predicting results based
+solely on the heuristic scores (see Tab. 5-6). The
+results show a drastic performance drop without
+LLM reasoning. In our framework, the heuristic
+ranker serves as a "coarse-grained" filter to narrow
+down the search space. The final "fine-grained"
+0 500 1000 1500 2000 2500 3000 3500 4000
+Number of Events
+40
+50
+60
+70
+80
+90
+100
+110
+120Adaptive k values
+ICEWS1819
+k_struc
+k_time
+k_sem
+0 1000 2000 3000 4000
+Number of Events
+50
+60
+70
+80
+90
+100
+110
+120Adaptive k values
+GDELT
+k_struc
+k_time
+k_sem
+Figure 4: Under ICEWS1819 and GDELT, the adaptive
+changes of three recall quantities k as the test progresses.
+prediction relies on the LLM’s ability to synthesize
+and reason over textual evidence, demonstrating
+that the LLM is essential for handling complex
+semantic entanglements and multi-source evidence.
+6.4 Training and Inference Efficiency
+We provide a runtime comparison between GNN
+models and LLM-based methods in Figure 5.
+Training-free LLM methods eliminate the substan-
+tial resource consumption required for offline multi-
+epoch training (which can take dozens of hours on
+large datasets). Furthermore, ExE-LLM avoids the
+heavy neighborhood sampling overhead required
+by GNNs during inference. While slightly slower
+than other prompting methods, ExE-LLM provides
+a superior balance between accuracy and runtime
+5390
+
+===== PDF PAGE 9 =====
+Setting VariantICEWS14 ICEWS05-15 ICEWS1819 GDELTAP AUC AP AUC AP AUC AP AUC
+tr. w/o LLM 61.42 60.15 65.03 64.16 60.78 59.97 58.76 58.61ExE-LLM 98.01 97.94 99.15 99.02 99.18 99.15 97.69 97.73
+in. w/o LLM 59.76 59.85 64.12 63.30 60.54 60.20 59.77 59.04ExE-LLM 97.99 97.91 99.06 98.96 99.14 99.13 98.85 98.83
+Table 5: Performance comparison on Link Prediction
+after removing LLM reasoning.
+Setting VariantICEWS14 ICEWS05-15 ICEWS1819 GDELTHit@1 Hit@10 Hit@1 Hit@10 Hit@1 Hit@10 Hit@1 Hit@10
+tr. w/o LLM 15.78 34.33 16.12 32.26 12.88 30.74 9.75 21.55ExE-LLM 71.80 88.50 77.93 91.83 75.93 93.00 44.10 84.97
+in. w/o LLM 15.56 33.89 15.75 31.78 13.03 30.11 9.57 20.67ExE-LLM 68.10 86.17 74.87 90.27 74.00 91.73 42.93 82.63
+Table 6: Performance comparison on Node Retrieval
+after removing LLM reasoning.
+efficiency for dynamic streaming applications.
+7 Related Work
+LLMs for temporal knowledge graphs.Re-
+cent studies explore large language models (LLMs)
+for temporal knowledge graph (TKG) forecasting
+by leveraging their semantic and reasoning capa-
+bilities. Early works (Peters et al., 2019; Han
+et al., 2023; Yang et al., 2024; Xu et al., 2024)
+linearize historical quadruples and repurpose pre-
+trained LMs as temporal encoders. Subsequent
+methods integrate temporal order and structure via
+time-aware encodings and prompt designs (Jiang
+et al., 2023; Tan et al., 2023; Yuan et al., 2023).
+Parameter-efficient adaptations are explored by zr-
+LLM (Ding et al., 2024) and LLM-DA (Ye et al.,
+2024), while recent approaches favor prompting
+and generation-based paradigms, including autore-
+gressive prediction with ICL (Shi et al., 2023;
+Lee et al., 2023; Zhang et al., 2025), few-shot
+instruction tuning (Liao et al., 2024), online co-
+evolution (Yu et al., 2024), and higher-order his-
+tory abstraction (Xia et al., 2024). Despite these ad-
+vances, most methods focus on quadruple-level pre-
+diction under coarse temporal granularity, leaving
+text-rich and fine-grained dynamic settings largely
+unexplored.
+Dynamic graph neural networks.Dynamic
+graph learning without textual modeling follows
+two main paradigms. Snapshot-based meth-
+ods (Pareja et al., 2019; Sankar et al., 2019; Xiao
+et al., 2025) discretize graphs over time, with
+DySAT (Sankar et al., 2019) jointly modeling struc-
+tural and temporal dependencies via self-attention.
+Continuous-time approaches (Kumar et al., 2019;
+Trivedi et al., 2018; Zheng et al., 2025) model in-
+/uni00000013/uni00000018/uni00000014/uni00000013
+/uni00000037/uni00000055/uni00000044/uni0000004c/uni00000051/uni00000003/uni00000036/uni00000053/uni00000048/uni00000048/uni00000047/uni00000003/uni0000000b/uni0000004c/uni00000057/uni00000012/uni00000056/uni0000000c
+/uni0000002d/uni00000032/uni00000027/uni0000002c/uni00000028
+/uni00000037/uni0000002a/uni00000024 /uni00000037
+/uni00000027/uni0000005c/uni0000004a/uni00000049/uni00000052/uni00000055/uni00000050/uni00000048/uni00000055
+/uni0000002c/uni00000026/uni0000002f
+/uni0000002a/uni00000024/uni00000027
+/uni00000028/uni0000005b/uni00000028/uni00000010/uni0000002f/uni0000002f/uni00000030
+/uni0000001b/uni00000011/uni00000018/uni00000013
+/uni00000016/uni00000011/uni00000013/uni00000013
+/uni00000019/uni00000011/uni00000017/uni00000013
+/uni00000013/uni00000018/uni00000014/uni00000013
+/uni00000037/uni00000048/uni00000056/uni00000057/uni00000003/uni0000002f/uni00000044/uni00000057/uni00000048/uni00000051/uni00000046/uni0000005c/uni00000003/uni0000000b/uni00000056/uni00000012/uni0000004c/uni00000057/uni0000000c
+/uni00000015/uni00000011/uni00000017/uni0000001b
+/uni00000014/uni00000013/uni00000011/uni00000019/uni0000001a
+/uni00000019/uni00000011/uni00000019/uni00000013
+/uni00000013/uni00000011/uni00000015/uni00000017
+/uni00000014/uni00000011/uni00000013/uni00000017
+/uni00000014/uni00000011/uni00000017/uni00000019
+/uni0000002a/uni00000031/uni00000031/uni00000056/uni0000002f/uni0000002f/uni00000030/uni00000056/uni00000028/uni0000005b/uni00000028/uni00000010/uni0000002f/uni0000002f/uni00000030/uni00000003/uni0000000b/uni00000032/uni00000058/uni00000055/uni00000056/uni0000000c
+Figure 5: Efficiency comparison across models.
+teractions as temporal point processes, exemplified
+by TGAT (Xu et al., 2020) and TGN (Rossi et al.,
+2020), while DyGLib (Yu et al., 2023) standardizes
+evaluation protocols. These methods rely on fixed
+parameters at inference time and cannot incorpo-
+rate evolving textual semantics, leading to perfor-
+mance degradation under distribution shifts. Our
+method addresses this limitation via a training-free,
+test-time adaptive framework that jointly leverages
+temporal, structural, and textual signals.
+8 Conclusion
+We propose ExE-LLM, a training-free and test-
+time adaptive framework for TKG reasoning. By
+decoupling graph computation from LLM-based
+semantic reasoning, ExE-LLM formulates TKG
+prediction as an explicit evidence-driven inference
+problem, enabling robust generalization without
+fine-tuning. Experiments on multiple benchmarks
+demonstrate that ExE-LLM consistently outper-
+forms trained graph models and existing LLM-
+based methods, especially in inductive settings.
+These results suggest that explicit graph-to-text
+translation and test-time adaptation provide an ef-
+fective and scalable paradigm for reasoning over
+evolving knowledge graphs.
+Limitations
+As discussed in our experimental analysis, while
+LLMs can achieve strong performance on classifi-
+cation tasks, they tend to underperform compared
+to traditional trained methods on ranking tasks
+due to high output variance—a common limitation
+of LLM-based approaches. We explored several
+strategies to mitigate this variance, such as averag-
+ing predictions over multiple runs and using larger-
+parameter models for inference; however, experi-
+ments showed limited effectiveness. We hypoth-
+esize that this issue stems from the inherent lim-
+5391
+
+===== PDF PAGE 10 =====
+itations of non-finetuned LLMs, and future work
+may address it by introducing lightweight trainable
+components—e.g., a post-hoc classifier head.
+Additionally, our current method relies on heuris-
+tic features for computation, yet certain modules
+are unnecessary in scenarios where distinctions are
+straightforward. Applying the same computational
+pipeline uniformly across all cases likely leads to
+inefficient resource usage. To address this, we plan
+to incorporate gating mechanisms in future work
+to dynamically activate only the necessary compo-
+nents based on input complexity.
+Ethics Statement
+All experiments utilized publicly available or syn-
+thetically generated datasets, which underwent
+anonymization procedures. We thoroughly as-
+sessed potential model biases and societal implica-
+tions, while also evaluating the safety of generated
+content. The authors declare no conflicts of inter-
+est. The code and data associated with this study
+have been open-sourced to enhance transparency
+and reproducibility.
+This article employed LLMs to refine certain
+aspects of writing logic and grammatical accuracy.
+In the experimental code section, some portions
+of the code were generated with the assistance of
+LLMs. However, LLMs were not involved in the
+formulation of the core ideas or the overall structure
+of the manuscript.
+Acknowledgements
+The research in this article is supported by
+the National Science Foundation of China
+(U22B2059, 62276083), Key Research and De-
+velopment Program of Heilongjiang Providence
+(2022ZX01A28).
+References
+Yuxiang Cai, Qiao Liu, Yanglei Gan, Changlin Li,
+Xueyi Liu, Run Lin, Da Luo, and JiayeYang
+JiayeYang. 2024. Predicting the unpredictable:
+Uncertainty-aware reasoning over temporal knowl-
+edge graphs via diffusion process. InFindings of
+the Association for Computational Linguistics: ACL
+2024, pages 5766–5778, Bangkok, Thailand. Associ-
+ation for Computational Linguistics.
+He Chang, Jie Wu, Zhulin Tao, Yunshan Ma, Xianglin
+Huang, and Tat-Seng Chua. 2025. Integrate temporal
+graph learning into llm-based temporal knowledge
+graph model.arXiv preprint arXiv:2501.11911.
+Weilin Cong, Si Zhang, Jian Kang, Baichuan Yuan,
+Hao Wu, Xin Zhou, Hanghang Tong, and Mehrdad
+Mahdavi. 2023. Do we really need complicated
+model architectures for temporal networks?Preprint,
+arXiv:2302.11636.
+Zifeng Ding, Heling Cai, Jingpei Wu, Yunpu Ma, Ruo-
+tong Liao, Bo Xiong, and V olker Tresp. 2024. zr-
+llm: Zero-shot relational learning on temporal knowl-
+edge graphs with large language models.Preprint,
+arXiv:2311.10112.
+Alberto García-Durán, Sebastijan Dumanˇci´c, and Math-
+ias Niepert. 2018. Learning sequence encoders
+for temporal knowledge graph completion.arXiv
+preprint arXiv:1809.03202.
+Zhen Han, Ruotong Liao, Beiyan Liu, Yao Zhang,
+Zifeng Ding, Jindong Gu, Heinz Koeppl, Hinrich
+Schuetze, and V olker Tresp. 2023. Enhanced tem-
+poral knowledge embeddings with contextualized
+language representations.
+Jinhao Jiang, Kun Zhou, Zican Dong, Keming Ye,
+Wayne Xin Zhao, and Ji-Rong Wen. 2023. Struct-
+gpt: A general framework for large language
+model to reason over structured data.Preprint,
+arXiv:2305.09645.
+Zihao Jiang, Ben Liu, Miao Peng, Wenjie Xu, Yao Xiao,
+Zhenyan Shan, and Min Peng. 2025. Towards ex-
+plainable temporal reasoning in large language mod-
+els: A structure-aware generative framework.arXiv
+preprint arXiv:2505.15245.
+Woojeong Jin, Meng Qu, Xisen Jin, and Xiang Ren.
+2019. Recurrent event network: Autoregressive
+structure inference over temporal knowledge graphs.
+arXiv preprint arXiv:1904.05530.
+Srijan Kumar, Xikun Zhang, and Jure Leskovec. 2019.
+Predicting dynamic embedding trajectory in tempo-
+ral interaction networks. InProceedings of the 25th
+ACM SIGKDD International Conference on Knowl-
+edge Discovery & Data Mining, page 1269–1278.
+ACM.
+Julien Leblay and Melisachew Wudage Chekol. 2018.
+Deriving validity time in knowledge graph. InCom-
+panion of the The Web Conference 2018 on The Web
+Conference 2018 - WWW ’18.
+Dong-Ho Lee, Kian Ahrabian, Woojeong Jin, Fred
+Morstatter, and Jay Pujara. 2023. Temporal knowl-
+edge graph forecasting without knowledge using in-
+context learning.arXiv preprint arXiv:2305.10613.
+Kalev Leetaru and Philip A Schrodt. 2013. Gdelt:
+Global data on events, location, and tone, 1979–2012.
+InISA annual convention, volume 2, pages 1–49.
+Citeseer.
+Runlin Lei, Jiarui Ji, Haipeng Ding, Lu Yi, Zhewei Wei,
+Yongchao Liu, and Chuntao Hong. 2025. Explor-
+ing the potential of large language models as pre-
+dictors in dynamic text-attributed graphs.Preprint,
+arXiv:2503.03258.
+5392
+
+===== PDF PAGE 11 =====
+Yujia Li, Shiliang Sun, and Jing Zhao. 2022. Tirgn:
+Time-guided recurrent graph network with local-
+global historical patterns for temporal knowledge
+graph reasoning. InIJCAI, pages 2152–2158.
+Zixuan Li, Xiaolong Jin, Wei Li, Saiping Guan, Jiafeng
+Guo, Huawei Shen, Yuanzhuo Wang, and Xueqi
+Cheng. 2021. Temporal knowledge graph reason-
+ing based on evolutional representation learning. In
+Proceedings of the 44th International ACM SIGIR
+Conference on Research and Development in Infor-
+mation Retrieval, SIGIR ’21, page 408–417, New
+York, NY , USA. Association for Computing Machin-
+ery.
+Ruotong Liao, Xu Jia, Yangzhe Li, Yunpu Ma, and
+V olker Tresp. 2024. Gentkg: Generative forecasting
+on temporal knowledge graph with large language
+models.Preprint, arXiv:2310.07793.
+Zhenghao Liu, Chenyan Xiong, Maosong Sun, and
+Zhiyuan Liu. 2018. Entity-duet neural ranking: Un-
+derstanding the role of knowledge graph semantics
+in neural information retrieval.Cornell University -
+arXiv,Cornell University - arXiv.
+Xiaodong Lu, Leilei Sun, Tongyu Zhu, and Weifeng
+Lv. 2024. Improving temporal link prediction
+via temporal walk matrix projection.Preprint,
+arXiv:2410.04013.
+Aldo Pareja, Giacomo Domeniconi, Jie Chen, Tengfei
+Ma, Toyotaro Suzumura, Hiroki Kanezashi, Tim
+Kaler, Tao B. Schardl, and Charles E. Leiser-
+son. 2019. Evolvegcn: Evolving graph convo-
+lutional networks for dynamic graphs.Preprint,
+arXiv:1902.10191.
+Matthew E. Peters, Mark Neumann, Robert L. Lo-
+gan IV , Roy Schwartz, Vidur Joshi, Sameer Singh,
+and Noah A. Smith. 2019. Knowledge en-
+hanced contextual word representations.Preprint,
+arXiv:1909.04164.
+Emanuele Rossi, Ben Chamberlain, Fabrizio Frasca, Da-
+vide Eynard, Federico Monti, and Michael Bronstein.
+2020. Temporal graph networks for deep learning on
+dynamic graphs.Preprint, arXiv:2006.10637.
+Aravind Sankar, Yanhong Wu, Liang Gou, Wei Zhang,
+and Hao Yang. 2019. Dynamic graph representa-
+tion learning via self-attention networks.Preprint,
+arXiv:1812.09430.
+Xiaoming Shi, Siqiao Xue, Kangrui Wang, Fan Zhou,
+James Y . Zhang, Jun Zhou, Chenhao Tan, and
+Hongyuan Mei. 2023. Language models can im-
+prove event prediction by few-shot abductive reason-
+ing.Preprint, arXiv:2305.16646.
+Qingyu Tan, Hwee Tou Ng, and Lidong Bing. 2023.
+Towards benchmarking and improving the tempo-
+ral reasoning capability of large language models.
+Preprint, arXiv:2306.08952.
+Guo Tang, Zheng Chu, Wenxiang Zheng, Junjia Xi-
+ang, Yizhuo Li, Weihao Zhang, Ming Liu, and Bing
+Qin. 2025. AnRe: Analogical replay for temporal
+knowledge graph forecasting. InProceedings of the
+63rd Annual Meeting of the Association for Compu-
+tational Linguistics (V olume 1: Long Papers), pages
+4632–4650, Vienna, Austria. Association for Compu-
+tational Linguistics.
+Rakshit Trivedi, Mehrdad Farajtabar, Prasenjeet Biswal,
+and Hongyuan Zha. 2018. Representation learning
+over dynamic graphs.Preprint, arXiv:1803.04051.
+Rakshit Trivedi, Mehrdad Farajtabar, Prasenjeet Biswal,
+and Hongyuan Zha. 2019. Dyrep: Learning represen-
+tations over dynamic graphs.International Confer-
+ence on Learning Representations (ICLR).
+Lu Wang, Xiaofu Chang, Shuang Li, Yunfei Chu, Hui
+Li, Wei Zhang, Xiaofeng He, Le Song, Jingren Zhou,
+and Hongxia Yang. 2021. Tcl: Transformer-based
+dynamic graph modelling via contrastive learning.
+Preprint, arXiv:2105.07944.
+Xiang Wang, Xiangnan He, Yixin Cao, Meng Liu, and
+Tat-Seng Chua. 2019. Kgat: Knowledge graph atten-
+tion network for recommendation. InProceedings of
+the 25th ACM SIGKDD international conference on
+knowledge discovery & data mining, pages 950–958.
+Yanbang Wang, Yen-Yu Chang, Yunyu Liu, Jure
+Leskovec, and Pan Li. 2022. Inductive representation
+learning in temporal networks via causal anonymous
+walks.Preprint, arXiv:2101.05974.
+Yuwei Xia, Ding Wang, Qiang Liu, Liang Wang, Shu
+Wu, and Xiao-Yu Zhang. 2024. Chain-of-history rea-
+soning for temporal knowledge graph forecasting. In
+Findings of the Association for Computational Lin-
+guistics: ACL 2024, pages 16144–16159, Bangkok,
+Thailand. Association for Computational Linguistics.
+Sheng Xiang, Dawei Cheng, Chencheng Shang, Ying
+Zhang, and Yuqi Liang. 2022. Temporal and het-
+erogeneous graph neural network for financial time
+series prediction.
+Peng Xiao, Chao Liu, Wei Jia, and Lijun Dong. 2025.
+Aligned-entities-based fusion embedding on hetero-
+field knowledge graphs.DATA INTELLIGENCE,
+7(3):618–635.
+Da Xu, Chuanwei Ruan, Evren Korpeoglu, Sushant
+Kumar, and Kannan Achan. 2020. Inductive rep-
+resentation learning on temporal graphs.Preprint,
+arXiv:2002.07962.
+Wenjie Xu, Ben Liu, Miao Peng, Xu Jia, and Min Peng.
+2024. Pre-trained language model with prompts for
+temporal knowledge graph completion.Preprint,
+arXiv:2305.07912.
+An Yang, Anfeng Li, Baosong Yang, Beichen Zhang,
+Binyuan Hui, Bo Zheng, Bowen Yu, Chang Gao,
+Chengen Huang, Chenxu Lv, Chujie Zheng, Dayi-
+heng Liu, Fan Zhou, Fei Huang, Feng Hu, Hao Ge,
+5393
+
+===== PDF PAGE 12 =====
+Haoran Wei, Huan Lin, Jialong Tang, Jian Yang,
+Jianhong Tu, Jianwei Zhang, Jianxin Yang, Jiaxi
+Yang, Jing Zhou, Jingren Zhou, Junyang Lin, Kai
+Dang, Keqin Bao, Kexin Yang, Le Yu, Lianghao
+Deng, Mei Li, Mingfeng Xue, Mingze Li, Pei Zhang,
+Peng Wang, Qin Zhu, Rui Men, Ruize Gao, Shixuan
+Liu, Shuang Luo, Tianhao Li, Tianyi Tang, Wenbiao
+Yin, Xingzhang Ren, Xinyu Wang, Xinyu Zhang, Xu-
+ancheng Ren, Yang Fan, Yang Su, Yichang Zhang,
+Yinger Zhang, Yu Wan, Yuqiong Liu, Zekun Wang,
+Zeyu Cui, Zhenru Zhang, Zhipeng Zhou, and Zi-
+han Qiu. 2025. Qwen3 technical report.Preprint,
+arXiv:2505.09388.
+Linyao Yang, Hongyang Chen, Zhao Li, Xiao Ding, and
+Xindong Wu. 2023. Chatgpt is not enough: Enhanc-
+ing large language models with knowledge graphs
+for fact-aware language modeling.arXiv preprint
+arXiv:2306.11489.
+Linyao Yang, Hongyang Chen, Zhao Li, Xiao Ding,
+and Xindong Wu. 2024. Give us the facts: En-
+hancing large language models with knowledge
+graphs for fact-aware language modeling.Preprint,
+arXiv:2306.11489.
+Junjie Ye, Nuo Xu, Yikun Wang, Jie Zhou, Qi Zhang,
+Tao Gui, and Xuanjing Huang. 2024. Llm-
+da: Data augmentation via large language models
+for few-shot named entity recognition.Preprint,
+arXiv:2402.14568.
+Le Yu, Leilei Sun, Bowen Du, and Weifeng Lv.
+2023. Towards better dynamic graph learning:
+New architecture and unified library.Preprint,
+arXiv:2303.13047.
+Xuanqing Yu, Wangtao Sun, Jingwei Li, Kang Liu,
+Chengbao Liu, and Jie Tan. 2024. Onsep: A novel
+online neural-symbolic framework for event pre-
+diction based on large language model.Preprint,
+arXiv:2408.07840.
+Chenhan Yuan, Qianqian Xie, Jimin Huang, and Sophia
+Ananiadou. 2023. Back to the future: Towards ex-
+plainable temporal reasoning with large language
+models.Preprint, arXiv:2310.01074.
+Chenhan Yuan, Qianqian Xie, Jimin Huang, and Sophia
+Ananiadou. 2024. Back to the future: Towards ex-
+plainable temporal reasoning with large language
+models. InProceedings of the ACM on Web Confer-
+ence 2024, pages 1963–1974.
+Jiasheng Zhang, Jialin Chen, Menglin Yang, Aosong
+Feng, Shuang Liang, Jie Shao, and Rex Ying. 2024.
+Dtgb: A comprehensive benchmark for dynamic text-
+attributed graphs.Preprint, arXiv:2406.12072.
+Shengyu Zhang, Linfeng Dong, Xiaoya Li, Sen Zhang,
+Xiaofei Sun, Shuhe Wang, Jiwei Li, Runyi Hu, Tian-
+wei Zhang, Fei Wu, and Guoyin Wang. 2025. In-
+struction tuning for large language models: A survey.
+Preprint, arXiv:2308.10792.
+Lixiao Zheng, Jipeng Xiao, Shuai Ma, Zuxi Chen, and
+Xiangyu Luo. 2025. Temporal cycle enumeration for
+detecting financial fraud.DATA INTELLIGENCE,
+7(3):567–590.
+5394
+
+===== PDF PAGE 13 =====
+Dataset # Entity # Relation Train Valid Test
+ICEWS14 12,498 260 323,895 - 341,409
+ICEWS05-15 10,094 251 368,868 46,302 46,159
+ICEWS1819 31,796 266 770,050 165,011 165,010
+GDELT 7,691 240 1,734,399 238,765 305,241
+Table 7: Statistics of the datasets.
+A Dynamic Parameter Generation
+Structural recall capacity ( kstruc)We adapt
+the number of structurally retrieved nodes to the
+query node’s degree: higher-degree nodes warrant
+broader search. We compute a scaling factor from
+the node’s log-degree,ℓu = log(du + 1), normal-
+ized by the global meanµlogdeg∈G:
+kstruc =
+⌊
+k(base)
+struc
+(
+1 +γstruc(ℓu−µlogdeg)
+)⌋
+.(12)
+Here,γstruc is a sensitivity factor. The result is
+clamped within a reasonable range [kmin,2·k(base)
+struc ]
+to ensure stability.
+Temporal recall capacity (ktem)We adapt the
+temporal window to recent activity: when events
+are sparse, we narrow the look-back to emphasize
+the most recent nodes. Let ∆t k be the gap fromt
+to thek(base)
+tem -th most recent event and letµ∆t∈G
+denote the global mean inter-event gap. We set
+τ= tanh
+(∆t k−µ∆t
+µ∆t
+)
+,(13)
+ktem =
+⌊
+k(base)
+tem
+(
+1−γtemτ
+)⌋
+,(14)
+whereγtem is the scaling factor for time recall. The
+tanh function ensures a smooth and bounded ad-
+justment.
+Semantic recall capacity (ksem)We size the se-
+mantic pool by theconcentrationof similarities
+aroundu. Let σu be the standard deviation of co-
+sine similarities betweenu and its top-2k(base)
+sem near-
+est semantic neighbors. A largeσu (steep drop-off)
+favors asmaller, more precise pool; a smallσu (flat
+tail) favors alargerpool. We adjust ksem relative
+to the global meanµσ∈G:
+ψ= tanh
+(σu−µσ
+µσ
+)
+,(15)
+ksem =
+⌊
+k(base)
+sem (1−γsemψ)
+⌋
+.(16)
+Here, k(base)
+sem is the default size; σu measures
+local similarity spread;µσprovides global calibra-
+tion;γsem∈(0,1]controls adjustment strength.
+Scoring weight α αbalances the influence of
+structural vs. semantic evidence in the similarity
+calculation, which is tuned based on the node’s
+structural connectivity. Well-connected nodes
+(highℓu) provide more reliable structural signals,
+soαis increased to more strongly weigh structural
+similarity:
+zα= tanh
+(ℓu−µlogdeg
+ϕα
+)
+,(17)
+α=clip
+(
+α(base) +δαzα,0.05,0.95
+)
+.(18)
+Here, δαcontrols the maximum adjustment
+range, andϕαis a smoothing factor.
+Scoring weightβ. βbalances the historical con-
+sistency score ( Shist) against the self-similarity
+score (Sself), which is adapted according to the
+maturity of the query node, defined by its number
+of past interactions (nu). Nodes with extensive his-
+tory provide more reliable data for the historical
+partner score, so βis increased. For nodes with
+sparse history, the model should rely more on the
+self-similarity:
+zβ= tanh
+(nu−µhist
+ϕβ
+)
+,(19)
+β=clip
+(
+β(base) +δβzβ,0.05,0.95
+)
+.(20)
+Here, µhist∈Gis the average number of his-
+torical interactions per node,δβis the adjustment
+range, andϕβis a smoothing factor.
+B Details of Datasets
+GDELT 5 is constructed from the Global
+Database of Events, Language, and Tone (GDELT)
+project, which monitors political events and ac-
+tivities across the world in near real-time. Nodes
+correspond to political actors (e.g., United States,
+Kim Jong Un) and are represented by their names.
+Edges denote types of interaction or relationship
+between these actors (e.g., MAKE_STATEMENT,
+ENGAGE_IN_DIPLOMACY). The textual at-
+tributes of edges are derived from the verbal de-
+scriptions of these relation types. Each event is
+timestamped with 15-minute granularity, resulting
+in a high-resolution temporal graph that captures
+rapidly evolving political dynamics.
+ICEWS 6 is derived from the Integrated Crisis
+Early Warning System and is commonly used in
+5https://www.gdeltproject.org/
+6https://dataverse.harvard.edu/dataverse/icews
+5395
+
+===== PDF PAGE 14 =====
+temporal knowledge graph research. We consider
+three standard variants:ICEWS14,ICEWS05–15,
+andICEWS18–19, which differ in their temporal
+coverage. ICEWS14 contains events from 2014,
+ICEWS05–15 spans the period from 2005 to 2015,
+and ICEWS18–19 covers events from January 1,
+2018, to December 31, 2019. In all variants, nodes
+represent political entities and are associated with
+composite textual attributes such as name, sector,
+and nationality. Relations correspond to discrete
+political or military event types, with edge text de-
+rived from their semantic descriptions. Events are
+temporally ordered at a daily granularity. Com-
+pared to GDELT, ICEWS datasets exhibit a coarser
+temporal resolution (24-hour intervals) and a sub-
+stantially larger node set, resulting in a sparser and
+more diverse interaction structure.
+C Details of Baselines
+C.1 Temporal Graph Models
+JODIE (Kumar et al., 2019)models dynamic
+graphs using coupled recurrent networks to update
+entity embeddings over time. A projection mecha-
+nism extrapolates future embedding trajectories to
+support temporal link prediction.
+DyRep (Trivedi et al., 2019)updates node rep-
+resentations after each interaction under a tempo-
+ral point process formulation. It captures evolv-
+ing structural patterns via time-aware attention to
+model graph dynamics.
+TGAT (Xu et al., 2020)employs self-attention
+to aggregate temporal neighborhoods and models
+time features using functional encodings based on
+harmonic analysis, enabling inductive learning in
+continuous-time graphs.
+CA WN (Wang et al., 2022)learns inductive
+node representations by sampling anonymized tem-
+poral walks that capture causal interaction patterns,
+which are then encoded and aggregated by neural
+networks.
+TCL (Wang et al., 2021)adopts a dual-stream
+Transformer to separately encode temporal neigh-
+borhoods of interacting nodes and integrates struc-
+tural and temporal information through topology-
+aware attention.
+GraphMixer (Cong et al., 2023)demonstrates
+that simple architectures with fixed time encodings
+can be effective, combining link encoders, node
+encoders, and a lightweight prediction head for
+temporal link prediction.
+DyGFormer (Yu et al., 2023)represents nodes
+via co-occurrence patterns in historical interactions
+and segments long sequences into patches, enabling
+efficient modeling of extended temporal context.
+DiffuTKG (Cai et al., 2024)reformulates tem-
+poral knowledge graph reasoning as a conditional
+diffusion process. It encodes historical events as
+conditioning sequences and predicts future facts by
+iteratively denoising noisy target representations,
+with an uncertainty regularization mechanism to
+mitigate bias toward frequent events.
+RE-GCN (Li et al., 2021)extends relational
+graph convolutional networks to temporal settings
+by recurrently evolving relation-aware parameters
+over time. It captures temporal dynamics through
+parameter evolution rather than node state recur-
+rence, enabling modeling of relation-specific tem-
+poral patterns.
+TiRGN (Li et al., 2022)models temporal knowl-
+edge graphs using a recurrent graph neural network
+with relation-specific temporal gating. It integrates
+structural aggregation with time-aware recurrence
+to capture evolving interaction patterns for tempo-
+ral link prediction.
+C.2 LLM-based Methods
+All LLM-based baselines use Qwen3-8B as the
+backbone model. Qwen3 is an open-source large
+language model released by Alibaba in 2025, fea-
+turing a Mixture-of-Experts architecture and a mix-
+ture inference mechanism that balances deep rea-
+soning and efficient generation.
+ICL (Lee et al., 2023)casts temporal knowledge
+graph forecasting as an in-context learning task, re-
+trieving relevant historical facts, constructing struc-
+tured prompts, and ranking candidate nodes based
+on LLM output probabilities without task-specific
+training.
+GAD (Lei et al., 2025)introduces a multi-
+agent LLM framework for dynamic text-attributed
+graphs, combining global and local summary
+agents with a knowledge reflection mechanism to
+support adaptive and transferable reasoning.
+AnRe (Tang et al., 2025)is a training-free rea-
+soning approach that retrieves similar historical
+5396
+
+===== PDF PAGE 15 =====
+events via semantic clustering and constructs con-
+texts using both long-term and short-term histories.
+It leverages LLM-generated analogical examples
+to enable few-shot prediction of future events.
+D Random Projection
+The Random Projection Module is responsible for
+generating dynamic structural node embeddings
+without training (Lu et al., 2024). It maintains
+a set of stateful projection buffers P(l)∈RN×d
+for each layerl (whereN is the number of nodes
+andd is the projection dimension). The module
+is updated incrementally with each new batch of
+events(ui,vi,ti).
+For a new interaction (u,v,t) , the update for the
+higher-order projections (l≥1) applies a time-
+decayed message passing step:
+η= exp(−λ(t−tprev)),(21)
+P(l)[u]←P(l)[u] +ηP(l−1)[v],(22)
+P(l)[v]←P(l)[v] +ηP(l−1)[u],(23)
+whereλis a time decay factor andtprev is the time
+of the last update. The final structural embedding
+for a node is the concatenation of its projections
+across all layers: estruc =∥L
+l=0P(l)[u]. In the ex-
+perimental setup, the structural vector dimension
+factor is set to 10, the maximum hop count for ran-
+dom walks is set to 3, and the time decay weight is
+1e−7.
+E LLM-Based Scoring and Decision
+Functions
+Given a promptP constructed from retrieved ev-
+idence and optional few-shot demonstrations, the
+LLM produces a conditional token distribution over
+the vocabulary:
+pθ(y|P) = softmax(zθ(P)),(24)
+wherezθ(P) denotes the pre-softmax logits of the
+model.
+Link PredictionFor link prediction, we formu-
+late inference as a binary choice between a pos-
+itive candidate o+ and a negative candidate o−.
+The LLM is prompted to output a decision to-
+keny∈{A,B}, corresponding to (u,r,o +,T) and
+(u,r,o−,T) respectively. The preference score is
+computed as:
+s(o+,o−) =p θ(y=A|P),(25)
+with symmetric score calibration applied by swap-
+ping option order. Aggregating such pairwise
+scores over negatives induces a global ranking used
+to compute AUC and AP.
+Node RetrievalFor node retrieval, each candi-
+date nodevi is evaluated independently against the
+query context via a pointwise comparison. The fi-
+nal retrieval score forvi is obtained by aggregating
+its preference probabilities across comparisons:
+S(vi) =E vj∼N[pθ(vi≻vj|P)],(26)
+whereN denotes the negative candidate set. Candi-
+dates are ranked byS(vi) to compute Hit@K and
+related metrics.
+F Additional Implementation Details
+Parameter SettingWe choose a set of default
+values as anchors for the dynamic parameter mod-
+ule. Unless specified otherwise, the baseline recall
+budgets arekstr =k tem =k sem = 55, the fusion
+weights areα=β= 0.5, and the time-decay rate
+for historical partner weighting is λ= 0.01. We
+set the future positive ratio to 0.15and the negative
+ratio to 0.5based on heuristic scores. To balance
+context length and history coverage, we include
+100 golden positives and use 3-shot demonstrations
+in the few-shot module.
+Negative Sampling StrategyFor each pointwise
+decision in the link prediction task, the LLM com-
+pares the ground-truth optionvtrue with a sampled
+negative optionvneg. We consider two strategies:
+(i)Global sampling(default), where vneg is drawn
+uniformly from all nodes excluding u and vtrue;
+and (ii)Recall-pool sampling, where vneg is drawn
+from the recall candidate setC, yielding harder and
+more informative negatives.
+Position Bias CalibrationWe follow the pair-
+wise setup of DTGB for link prediction. For LLM
+methods, We compute confidence from the token
+probabilities of the choice markers (“A” and “B”) at
+the final position, rather than relying on free-form
+outputs. To reduce positional bias, we run two
+prompts with swapped option orders: (1) A:vtrue,
+B:vneg and (2) A:vneg, B:vtrue. Let P1(A) denote
+the probability of choosing A in pass 1 andP2(B)
+the probability of choosing B in pass 2. The cali-
+brated confidence forv true is
+Pfinal(vtrue) = P1(A) +P 2(B)
+2 .(27)
+5397
+
+===== PDF PAGE 16 =====
+0.10 0.15 0.20 0.25 0.30 0.35 0.40 0.45 0.50
+Value
+0.9820
+0.9840
+0.9860
+0.9880
+0.9900Evaluation Metric
+ROC AUC
+AP
+(a) Performance of different sensitivity
+factorsγ struc.
+0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0
+Value
+0.9800
+0.9820
+0.9840
+0.9860
+0.9880
+0.9900Evaluation Metric
+ROC AUC
+AP
+(b) Performance of different sensitivity
+factorsγ sem.
+0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0
+Value
+0.9920
+0.9925
+0.9930
+0.9935Evaluation Metric
+ROC AUC
+AP
+(c) Performance of different sensitivity
+factorsγ time.
+1 2 3 4 5
+Value
+0.9845
+0.9850
+0.9855
+0.9860
+0.9865
+0.9870Evaluation Metric
+ROC AUC
+AP
+(d) Performance of different smoothing
+factorsϕ α.
+10 15 20 25 30 35 40 45 50
+Value
+0.9885
+0.9890
+0.9895
+0.9900Evaluation Metric
+ROC AUC
+AP
+(e) Performance of different smoothing
+factorsϕ β.
+Figure 6: Hyperparameter sensitivity analysis under ICEWS1819.
+Online ProtocolAll evaluations are conducted
+in a streaming setting, where test queries are pro-
+cessed sequentially and ground-truth labels become
+available after each prediction, consistent with
+the online temporal reasoning protocol in DTGB.
+All baseline results are either directly taken from
+DTGB or reproduced under the same task defini-
+tions, negative sampling strategies, and evaluation
+metrics to ensure strict protocol alignment.
+G Hyperparameter Sensitivity Analysis
+Figure 6 reports AP/AUC under different sensitivity
+and smoothing factors, with other parameters fixed
+to their default values.
+Impact of γstruc. γstruc controls the degree-aware
+scaling of structural recall. Small values lead to
+nearly fixed budgets and under-utilize structural
+evidence for high-degree nodes, while moderate
+values temporarily reduce recall for low-degree
+queries, causing a slight drop in AP/AUC. Larger
+γstruc allocates sufficient budget to high-degree
+nodes, where structural signals are informative,
+yielding performance recovery and improvement.
+Impact ofγ sem.γ sem adjusts the semantic recall
+budget. Overly small values limit semantic cover-
+age for low-degree queries, whereas overly large
+values introduce semantically similar but struc-
+turally irrelevant distractors. A moderate setting
+balances coverage and noise, achieving the best
+AP/AUC.
+Impact of γtime. γtime governs the responsiveness
+of temporal recall to inter-event sparsity. Small val-
+ues underreact to recent activity bursts, while mod-
+erate values adaptively expand recall during bursts
+and contract it otherwise, maximizing coverage of
+true targets. Excessively large values make recall
+overly sensitive to short-term fluctuations, leading
+to unstable candidate sets and mild performance
+degradation.
+Impact of ϕ α. ϕαcontrols the smoothing of the
+structure-semantic mixing weightα. Low values
+behave similarly to a global constant and slight
+increases initially perturb a well-tuned baseline.
+Moderate smoothing enablesαto adapt across de-
+gree regimes, improving accuracy, whereas overly
+large values over-amplify regime differences and
+reduce robustness.
+Impact of ϕ β. ϕβregulates the smoothing of the
+history-self fusion weight β. Small values make
+βsensitive to noisy maturity estimates, resulting
+in oscillatory performance. Larger values stabilize
+the adaptation, allowingShist to dominate for ma-
+ture nodes while preserving Sself for sparse ones,
+leading to consistent performance gains.
+5398
+
+===== PDF PAGE 17 =====
+??? ??4?3?2?1
+Consult Engage in 
+negotiation
+Make 
+statement
+Occupy 
+territory
+Question: Which node is more 
+likely to link with node 266?
+  A: 265  
+  B: 18557
+266
+1938 1428
+546432
+Answer: 18557
+Accuse Provide 
+humanitarian 
+aid
+ConsultMake 
+statement
+Question: Which node is more 
+likely to link with node 4910?
+  A: 66
+  B: 4408
+4910 
+173 192
+280766
+Answer: 4408
+Analysis: 
+Node 66 is more likely to link with node 
+4910 because there is a clear historical 
+pattern of interaction between them. In the 
+golden positive examples, node 4910 has 
+interacted with node 66 on multiple 
+occasions, specifically through the 
+"Accuse" relationship at timestamp 616. 
+This repeated interaction suggests a strong 
+and established connection between the two 
+nodes. In contrast, node 4408 does not 
+appear in any of the provided examples, 
+indicating no prior interaction or 
+relationship, making it less likely to connect 
+with node 4910 in the future.
+Case 1
+ Case 2
+ Case 3
+Praise or 
+endorse Make a visit
+ConsultMake 
+statement
+Question: Which node is more 
+likely to link with node 29567?
+  A: 183
+  B: 30294
+29567
+1256
+2845
+Answer: 30294
+Analysis: 
+Node 183 appears in the "Ambiguous or 
+Neutral Links" category, which suggests it 
+has some level of potential interaction with 
+node 29567, though the likelihood is not as 
+high as in the "High-Confidence 
+Candidates" group. Importantly, node 183 
+is not listed in the "Unlikely Links" group, 
+which means it is not categorically ruled out. 
+In contrast, node 30294 is not mentioned in 
+any of the provided categories, indicating 
+no prior analysis or evidence supporting its 
+likelihood of interaction with node 29567. 
+Therefore, based on the available data, node 
+183 is more likely to link with node 29567 
+than node 30294.
+2871
+2216
+Demand Praise or 
+endorse
+ConsultGive 
+ultimatum
+178
+4928
+1290 428
+1559
+Case 1
+ Case 2
+ Case 3
+Question: Which node is more 
+likely to link with node 178?
+  A: 531
+  B: 12829
+Answer: 531
+Potential Links:
+2933, 3632, 1480...
+Neutral Links:
+13326, 20350, 531...
+Unlikely Links:
+525, 69, 1057...
+Analysis: 
+Based on the provided examples, node 266 
+has a history of interacting with a variety of 
+nodes through different types of 
+relationships, including diplomatic 
+cooperation, negotiations, formal 
+agreements, and visits. However, the 
+examples do not include any direct 
+interaction between node 266 and node 265. 
+In contrast, node 18557 is not listed in the 
+high-confidence or ambiguous categories, 
+and it is not mentioned in the context of any 
+interaction with node 266. Therefore, based 
+on the absence of evidence for node 265 in 
+the interaction history and the presence of 
+node 18557 in the unlikely category, node 
+265 is more likely to link with node 266 
+due to the lack of negative evidence and the 
+possibility of future interaction.
+Figure 7: Case study of the self-diagnosis mechanism. Entity names are replaced with unique identifiers to prevent
+semantic leakage. The examples illustrate error detection, reflective analysis, and case-based reuse at test time.
+H Case Study of Self-Diagnosis
+Reasoning
+Figure 7 illustrates how the self-diagnosis module
+operates on test-time errors using ID-only entities,
+without any textual semantics. When the model
+makes an incorrect or low-confidence decision, it
+is prompted to generate a brief diagnostic rationale
+conditioned on the same evidence; the resulting
+explanation is stored as a few-shot case for subse-
+quent inference.
+Case 1: Structure-driven correction.For query
+node u=4910 (choices 66 vs. 4408), the model
+initially selects the incorrect option. The diagnos-
+tic step identifies repeated historical interactions
+between 4910 and 66 (via theAccuserelation at
+timestamp 616) and the absence of supporting ev-
+idence for 4408. This explanation is added to the
+case library and subsequently biases similar queries
+toward the history-consistent choice.
+Case 2: Evidence tiers as decision cues.For
+query nodeu=29567 (choices 183 vs. 30294), the
+reflective analysis explicitly references the score-
+based partitions in the prompt. Node183 appears in
+theAmbiguous/Neutraltier, while 30294 is absent
+from all tiers, indicating a lack of evidence. The
+model therefore favors 183, demonstrating how
+numerical scores are converted into reusable, inter-
+/uni00000013/uni00000011/uni00000015/uni00000018/uni00000013/uni00000011/uni00000018/uni00000013/uni00000013/uni00000011/uni0000001a/uni00000018/uni00000014/uni00000011/uni00000013/uni00000013/uni00000014/uni00000011/uni00000015/uni00000018/uni00000014/uni00000011/uni00000018/uni00000013
+/uni00000035/uni00000058/uni00000051/uni00000057/uni0000004c/uni00000050/uni00000048/uni00000003/uni00000053/uni00000048/uni00000055/uni00000003/uni00000057/uni00000048/uni00000056/uni00000057/uni00000003/uni0000004c/uni00000057/uni00000048/uni00000050/uni00000003/uni0000000b/uni00000056/uni0000000c
+/uni0000001b/uni00000017
+/uni0000001b/uni00000019
+/uni0000001b/uni0000001b
+/uni0000001c/uni00000013
+/uni0000001c/uni00000015
+/uni0000001c/uni00000017
+/uni0000001c/uni00000019
+/uni0000001c/uni0000001b/uni00000024/uni00000033/uni00000003/uni0000000b/uni00000008/uni0000000c
+/uni0000002c/uni00000026/uni0000002f
+/uni0000002a/uni00000024/uni00000027
+/uni00000024/uni00000051/uni00000035/uni00000048
+/uni00000028/uni0000005b/uni00000028/uni00000010/uni0000002f/uni0000002f/uni00000030
+Figure 8: Comparison between model performance and
+per-item runtime.
+pretable cues.
+Discussion.These cases show that ExE-LLM
+can refine its decisions from structural history and
+score-tier evidence, even without entity semantics.
+By caching error-driven rationales as few-shot ex-
+amples, the framework forms a closed-loop im-
+provement mechanism at test time. We expect that
+incorporating lightweight textual descriptors would
+further reduce ambiguity, while the self-diagnosis
+mechanism itself remains unchanged.
+I Complexity and Runtime Analysis
+Complexity of ExE-LLM.For a query node
+with degree du, let P denote the number of ef-
+5399
+
+===== PDF PAGE 18 =====
+fective historical partners, K the size of the can-
+didate pool after multi-path recall, and dsem,d str
+the semantic and structural embedding dimensions.
+Adaptive hyperparameter computation relies on
+constant-time statistics and costs O(1) per query.
+Multi-path recall consists of bounded temporal
+scanning, structural lookup, and semantic ANN
+search, yieldingO(ktime +k struc +k sem) =O(K) .
+Candidate scoring aggregates similarities against
+P historical partners and the query itself, leading
+to a dominant cost of
+O
+(
+KP(d sem +d str) +KlogK
+)
+,
+where the second term accounts for candidate par-
+titioning. Streaming updates of the random pro-
+jection module incur O(Ld str) per event, and ad-
+jacency/history maintenance is constant time. The
+self-diagnosis step is triggered sparsely and has
+bounded amortized overhead due to the capped few-
+shot buffer. SinceK andP are adaptively bounded,
+the effective computation scales sublinearly with
+the graph size.
+Runtime–Accuracy Trade-off.Figure 8 com-
+pares per-item runtime and accuracy across test-
+time methods. ExE-LLM achieves the highest AP
+(99.18) at 1.48 s per item, outperforming ICL and
+AnRe by large margins. Although slower than
+prompt-only baselines at inference, ExE-LLM is
+entirely training-free and avoids the substantial
+offline cost of multi-epoch training required by
+DGNNs. As a result, ExE-LLM occupies a favor-
+able point on the runtime-accuracy frontier, partic-
+ularly for dynamic settings where rapid test-time
+adaptation is preferred over amortized training effi-
+ciency.
+5400
+
+===== PDF PAGE 19 =====
+Algorithm 1Heuristic Evidence Synthesizer (HES)
+Require: Query q= (u,r,?,T) ; historyH (events with timestamps); adjacency Adj; node history
+Hist; semantic embeddings Zsem; structural embeddings Zstr; (optional) relation embeddings Zrel;
+dynamic hyperparameters Θ ={kstr,ktem,ksem,α,β}; time-decayλ; partition ratios (p,q) ; option
+setO(true option + negatives)
+Ensure:Multi-evidence textE; pointwise prompts{P(o)}o∈O
+Phase I: Multi-path Recall
+1:V str←TopK_CommonNbr(u,kstr,Adj)
+2:V tem←TopK_RecentActive(T,ktem,H)
+3:V sem←TopK_SemanticNN(u,ksem,Zsem)
+4:C←Vstr∪Vtem∪Vsem
+Phase II: Heuristic Ranking
+5:S(·)←ScoreCandidates(u,T,C,Hist,Zsem,Zstr,Zrel,λ,α,β)▷ScoreCandidatesimplements
+the bidirectional heuristic in §3.2
+6:π←SortDesc(C,S)▷ranking order
+Phase III: Category Partition (for evidence synthesis)
+7:(C +,C◦,C−)←Partition(π,p,q)▷C +: potential future,C◦: ambiguous,C−: unlikely
+Phase IV: Graph-to-Text Evidence Construction
+8:E A←SerializeGoldenHistory(u,T,Hist)
+9:E B←SerializeCategory(C+,“Potential Future Links”)
+10:E C←SerializeCategory(C◦,“Ambiguous Links”)
+11:E D←SerializeCategory(C−,“Unlikely Links”)
+12:E←Concat(EA,EB,EC,ED)
+Phase V: Pointwise Additional Context for each option
+13:foro∈Odo
+14:c uo←|N<T (u)∩N<T (o)|▷common neighbors beforeT
+15:f uo←∑
+(x,∗,t)∈Hist(o)I[x=u∧t<T]▷past interaction count
+16:ρ sem
+uo ←cos(Zsem
+u ,Zsem
+o )
+17:E add(o)←Format(cuo,fuo,ρsem
+uo )
+18:P(o)←BuildPointwisePrompt
+(
+E,E add(o),(u,r,o,T)
+)
+19:end for
+20:returnEand{P(o)}o∈O
+5401
+
+===== PDF PAGE 20 =====
+ICEWS14 ICEWS05-15 ICEWS1819 GDELTSetting Model AP AUC AP AUC AP AUC AP AUC
+JODIE 95.32 ± 0.29 94.94 ± 0.2997.78 ± 0.22 97.61 ± 0.1998.24 ± 0.62 98.21 ± 0.9594.82 ± 0.18 95.62 ± 0.27
+DyRep 94.88 ± 0.45 94.33 ± 0.5096.80 ± 0.20 96.56 ± 0.2398.13 ± 0.29 97.99 ± 0.3994.15 ± 0.13 94.77 ± 0.11
+TGAT 97.65 ± 0.08 97.42 ± 0.1098.94 ± 0.03 98.85 ± 0.0298.05 ± 0.52 97.87 ± 0.6593.42 ± 0.39 93.41 ± 0.46
+CA WN 96.79 ± 0.14 96.12 ± 0.1798.45 ± 0.08 98.16 ± 0.1098.38 ± 0.31 98.15 ± 0.4193.98 ± 0.36 94.19 ± 0.26
+TCL 97.70 ± 0.07 97.45 ± 0.0699.06 ± 0.02 98.93 ± 0.0298.66 ± 0.17 98.42 ± 0.3695.54 ± 0.06 95.71 ± 0.07
+GraphMixer96.31 ± 0.07 95.97 ± 0.0898.34 ± 0.03 98.19 ± 0.0396.10 ± 0.85 93.99 ± 0.7992.99 ± 0.28 93.16 ± 0.21
+DyGFormer97.77 ± 0.06 97.34 ± 0.0799.08 ± 0.02 98.93 ± 0.0398.84 ± 0.13 98.65 ± 0.2496.40 ± 0.02 96.48 ± 0.07
+RE-GCN 96.26 ± 0.1495.99 ± 0.1597.91 ± 0.0697.77 ± 0.0698.39 ± 0.2598.35 ± 0.2495.66 ± 0.0895.72 ± 0.07
+TiRGN 96.20 ± 0.0895.99 ± 0.0797.45 ± 0.1497.27 ± 0.1597.85 ± 0.2097.84 ± 0.1894.80 ± 0.5294.87 ± 0.59
+DiffuTKG97.11 ± 0.0296.90 ± 0.0298.70 ± 0.0398.57 ± 0.0398.77 ± 0.0798.71 ± 0.0794.80 ± 0.1095.52 ± 0.03
+ICL 86.11 ± 0.0585.47 ± 0.0290.10 ± 0.0190.08 ± 0.0389.60 ± 0.0488.63 ± 0.0490.56 ± 0.0690.33 ± 0.07
+GAD 85.60 ± 1.0183.34 ± 1.0586.77 ± 0.8784.96 ± 0.7484.35 ± 1.0382.48 ± 1.0385.56 ± 0.6484.71 ± 0.74
+AnRe 86.45 ± 0.0486.34 ± 0.0291.88 ± 0.0791.76 ± 0.0890.98 ± 0.0990.00 ± 0.0883.71 ± 0.0281.86 ± 0.01
+tr.
+ExE-LLM98.01 ± 0.0497.94 ± 0.0399.15 ± 0.0599.02 ± 0.0699.18 ± 0.0399.15 ± 0.0397.69 ± 0.0897.73 ± 0.09
+JODIE 85.48 ± 0.26 84.41 ± 0.3693.73 ± 0.35 92.83 ± 0.3293.82 ± 0.71 91.15 ± 0.8190.72 ± 0.17 89.77 ± 0.35
+DyRep 84.61 ± 0.56 83.88 ± 0.5491.24 ± 0.43 90.92 ± 0.4394.44 ± 0.37 93.90 ± 0.5487.56 ± 0.22 87.91 ± 0.02
+TGAT 92.92 ± 0.12 92.64 ± 0.1196.58 ± 0.08 96.24 ± 0.0991.81 ± 0.56 91.51 ± 0.6175.00 ± 0.67 75.01 ± 0.74
+CA WN 90.50 ± 0.41 88.50 ± 0.4395.51 ± 0.24 94.44 ± 0.2894.06 ± 0.28 93.30 ± 0.7679.80 ± 0.16 79.09 ± 0.10
+TCL 92.44 ± 0.15 91.85 ± 0.1897.24 ± 0.06 96.82 ± 0.0995.36 ± 0.18 94.71 ± 0.1184.30 ± 0.53 85.44 ± 0.45
+GraphMixer88.02 ± 0.20 87.64 ± 0.1594.81 ± 0.10 94.24 ± 0.1188.11 ± 0.76 88.58 ± 0.8972.98 ± 0.60 73.61 ± 0.58
+DyGFormer92.84 ± 0.13 91.35 ± 0.1297.39 ± 0.05 96.85 ± 0.0496.65 ± 0.11 96.13 ± 0.1091.72 ± 0.14 91.35 ± 0.24
+RE-GCN 88.60 ± 0.3488.20 ± 0.4194.00 ± 0.1393.80 ± 0.1394.84 ± 0.7594.78 ± 0.7382.69 ± 0.4382.19 ± 0.36
+TiRGN 89.09 ± 0.3088.95 ± 0.3692.58 ± 0.4392.32 ± 0.4393.95 ± 0.5494.10 ± 0.4580.92 ± 1.4680.22 ± 1.53
+DiffuTKG90.07 ± 0.3289.42 ± 0.3496.08 ± 0.0395.66 ± 0.0596.04 ± 0.1795.80 ± 0.1983.60 ± 0.0884.96 ± 0.06
+ICL 86.04 ± 0.0185.44 ± 0.0389.97 ± 0.0289.99 ± 0.0588.33 ± 0.0687.26 ± 0.0590.02 ± 0.0189.76 ± 0.01
+GAD 84.77 ± 1.4482.78 ± 1.2585.23 ± 0.7083.32 ± 0.6583.50 ± 0.0281.59 ± 0.0284.94 ± 2.2584.12 ± 2.40
+AnRe 85.12 ± 0.0284.86 ± 0.0390.97 ± 0.0390.75 ± 0.0690.47 ± 0.1689.36 ± 0.1980.78 ± 0.1278.43 ± 0.05
+in.
+ExE-LLM97.99 ± 0.0397.91 ± 0.0599.06 ± 0.0298.96 ± 0.0399.14 ± 0.0699.13 ± 0.0598.85 ± 0.0498.83 ± 0.02
+Table 8: Under the global negative sampling strategy, the performance comparison of various models on the link
+prediction task.tr .means transductive setting, andin.means inductive setting. The results of the dynamic graph
+models, TKG-specific models, and training-free LLM methods are respectively presented in the white, gray, and
+blue tables. The best performance within each setting is highlighted inbold.
+ICEWS14 ICEWS05-15 ICEWS1819 GDELTSettingModel Hit@1 Hit@3 Hit@10Hit@1 Hit@3 Hit@10Hit@1 Hit@3 Hit@10Hit@1 Hit@3 Hit@10
+JODIE50.71 ± 1.89 72.06 ± 1.13 85.94 ± 0.7066.19 ± 1.50 84.36 ± 0.81 93.60 ± 0.4566.03 ± 0.10 85.32 ± 0.12 -28.90 ± 0.31 57.52 ± 0.35 86.75±10.01DyRep45.83 ± 2.37 67.37 ± 1.59 83.19 ± 1.4634.65 ± 6.18 65.36 ± 5.63 87.05 ± 1.4261.33 ± 0.26 84.15 ± 0.61 -31.12 ± 0.29 57.31 ± 0.28 83.99 ± 0.37TGAT63.29 ± 0.28 81.00 ± 0.35 91.98 ± 0.3277.24 ± 0.32 90.55 ± 0.64 96.49 ± 0.4178.09 ± 0.31 91.88 ± 0.34 -41.35 ± 0.13 66.21 ± 0.19 88.17 ± 0.35CA WN47.86 ± 2.63 53.40 ± 3.39 56.53 ± 3.5758.21 ± 4.94 62.38 ± 5.53 64.88 ± 5.7378.12 ± 0.51 89.51 ± 0.78 -42.53 ± 0.10 66.31 ± 0.17 87.47 ± 0.74TCL 65.28 ± 0.32 81.70 ± 0.2592.07 ± 0.4180.91 ± 0.17 91.85 ± 0.12 96.83 ± 0.0481.88 ± 1.21 93.56 ± 1.06-43.53 ± 0.24 67.56 ± 0.29 88.75 ± 0.30GraphMixer53.94 ± 0.20 74.42 ± 0.16 88.37 ± 0.1870.07 ± 0.41 86.42 ± 0.21 94.71 ± 0.1080.03 ± 0.78 92.31 ± 0.13 -38.75 ± 0.33 63.51 ± 0.30 86.78 ± 0.76DyGFormer69.61 ± 0.11 81.26 ± 0.18 86.12 ± 0.2278.01 ± 0.32 86.90 ± 0.24 91.30 ± 0.2380.36 ± 0.02 91.75 ± 0.06 -47.64 ± 0.08 70.89 ± 0.10 90.16 ± 0.11RE-GCN40.61 ± 0.2673.33 ± 0.2186.66 ± 1.0066.96 ± 0.2981.26 ± 0.9089.31 ± 1.45OOM OOM OOM OOM OOM OOMTiRGN45.60 ± 0.8377.29 ± 1.7485.23 ± 1.9564.97 ± 1.0384.97 ± 1.0389.95 ± 0.54OOM OOM OOM OOM OOM OOMDiffuTKG53.07 ± 2.0378.29 ± 2.0487.48 ± 2.0670.39 ± 0.9586.63 ± 0.9591.85 ± 0.94OOM OOM OOM OOM OOM OOMICL 30.77 ± 0.0735.77 ± 0.0443.22 ± 0.1436.05 ± 0.0547.09 ± 0.0950.02 ± 0.1335.10 ± 0.0939.20 ± 0.1046.31 ± 0.0916.91 ± 0.0321.01 ± 0.3729.09 ± 0.45GAD 40.45 ± 0.4145.10 ± 0.3249.88 ± 0.5243.10 ± 0.9849.37 ± 0.4554.87 ± 0.0844.62 ± 0.3846.45 ± 0.4749.19 ± 0.1727.95 ± 0.4831.50 ± 0.4336.71 ± 0.64AnRe59.26 ± 0.0963.11 ± 0.0667.09 ± 0.0964.77 ± 0.7571.18 ± 0.0475.12 ± 0.3262.17 ± 0.1164.61 ± 0.0866.50 ± 0.1638.18 ± 0.1750.11 ± 0.1852.51 ± 0.91
+tr.
+ExE-LLM71.80 ± 0.0282.63 ± 0.0588.50 ± 0.0977.93 ± 0.0486.93 ± 0.0691.83 ± 0.0575.93 ± 0.0287.13 ± 0.0493.00 ± 0.0544.10 ± 0.1465.77 ± 0.2184.97 ± 0.11
+JODIE24.56 ± 0.91 40.27 ± 0.99 60.64 ± 0.6445.42 ± 1.21 66.79 ± 0.80 82.37 ± 0.5451.34 ± 0.10 71.40 ± 0.86 -30.80 ± 0.74 52.94 ± 0.28 73.44 ± 0.64DyRep20.04 ± 1.05 35.98 ± 0.57 57.47 ± 1.0822.59 ± 3.64 48.75 ± 3.84 74.97 ± 1.6447.99 ± 0.26 70.10 ± 0.32 -27.40 ± 0.51 51.79 ± 0.68 72.66 ± 0.61TGAT37.35 ± 0.33 57.10 ± 0.42 77.47 ± 0.3856.64 ± 0.41 76.64 ± 0.63 89.83 ± 0.5457.52 ± 0.31 78.35 ± 0.29 -26.30 ± 0.42 48.18 ± 0.55 73.29 ± 0.29CA WN36.30 ± 1.94 44.49 ± 2.86 49.48 ± 3.2749.29 ± 3.97 55.59 ± 5.11 59.25 ± 5.3663.42 ± 0.51 81.20 ± 0.66 -29.16 ± 0.11 46.67 ± 0.61 69.25 ± 0.19TCL 40.77 ± 0.55 57.99 ± 0.45 75.63 ± 0.4164.50 ± 0.16 80.53 ± 0.24 90.04 ± 0.1560.59 ± 1.22 80.26 ± 0.91 -31.99 ± 0.31 50.90 ± 0.24 75.27 ± 0.11GraphMixer25.85 ± 0.84 44.13 ± 0.61 66.47 ± 0.3247.25 ± 0.58 68.12 ± 0.52 84.17 ± 0.3561.14 ± 0.78 80.01 ± 0.88 -26.10 ± 0.46 47.55 ± 0.81 71.23 ± 0.46DyGFormer50.18 ± 0.34 65.11 ± 0.65 74.60 ± 0.3263.94 ± 0.45 78.32 ± 0.32 86.12 ± 0.2463.40 ± 0.28 80.17 ± 0.71 -36.81 ± 0.38 56.66 ± 0.26 78.44 ± 0.18RE-GCN34.64 ± 0.2154.26 ± 0.1165.41 ± 1.2546.78 ± 1.2266.32 ± 1.0876.13 ± 2.20OOM OOM OOM OOM OOM OOMTiRGN30.25 ± 0.9258.25 ± 1.4472.21 ± 1.9849.83 ± 0.5870.84 ± 0.2883.64 ± 1.38OOM OOM OOM OOM OOM OOMDiffuTKG48.87 ± 2.9769.20 ± 2.9579.44 ± 2.9457.73 ± 1.4175.04 ± 1.4085.34 ± 1.41OOM OOM OOM OOM OOM OOMICL 28.24 ± 0.0633.67 ± 0.0342.07 ± 0.0835.14 ± 0.3443.55 ± 0.0849.97 ± 0.0333.51 ± 0.1137.41 ± 0.1343.25 ± 0.1015.48 ± 0.3419.77 ± 0.4126.51 ± 0.45GAD 37.02 ± 0.2544.12 ± 0.9048.42 ± 0.2943.01 ± 0.7646.62 ± 0.7354.00 ± 0.5842.23 ± 0.1743.92 ± 0.2146.94 ± 0.3619.65 ± 0.5623.41 ± 0.5929.45 ± 0.68AnRe54.84 ± 0.1161.08 ± 0.4366.63 ± 0.6762.36 ± 0.1270.94 ± 0.0873.43 ± 0.0959.52 ± 0.1363.46 ± 0.0965.27 ± 0.1235.58 ± 0.7845.50 ± 0.8548.60 ± 0.88
+in.
+ExE-LLM68.10 ± 0.0478.77 ± 0.0786.17 ± 0.0274.87 ± 0.0284.83 ± 0.0690.27 ± 0.1074.00 ± 0.0685.07 ± 0.1191.73 ± 0.0442.93 ± 0.1363.70 ± 0.1782.63 ± 0.22
+Table 9: Under the global negative sampling strategy, the performance comparison of various models on the
+node retrieval task.tr .means transductive setting, andin.means inductive setting. OOM means out-of-memory.
+The results of the dynamic graph models, TKG-specific models, and training-free LLM methods are respectively
+presented in the white, gray, and blue tables. The best performance within each setting is highlighted inbold.
+5402
+
+===== PDF PAGE 21 =====
+Symbol Description
+GTemporal knowledge graph (TKG)
+G<t Historical graph before timet
+ek = (u,r,v,t)Temporal fact (quadruple)
+u,vHead (source) and tail (target) entities
+rRelation type
+t,TTimestamp, query time
+E,REntity set and relation set
+du Degree of nodeu
+ℓu = log(du + 1)Log-degree (structural popularity) ofu
+∆T u Temporal recency of nodeu
+σu Semantic ambiguity of nodeu
+kstr,k tem,k sem Recall budgets for structural, temporal, and semantic paths
+CFinal candidate set after multi-path recall
+K=|C|Size of candidate set
+P=|P(u)|Number of historical partners of nodeu
+zstr
+v Structural embedding of nodev
+zsem
+v Semantic embedding of nodev
+zrel
+r Relation embedding of relationr
+dstr,d sem Dimensions of structural and semantic embeddings
+wi Time-decayed weight of historical interactioni
+λTemporal decay factor
+ssrc(v)Source-centric interaction score
+sdst(v)Destination-centric interaction score
+sself(v)Direct self-similarity score
+sint(v)Interaction consistency score
+S(v)Final heuristic score of candidatev
+αWeight balancing structural vs. semantic similarity
+βWeight balancing history vs. self-similarity
+ΘSet of adaptive parameters
+P1(A),P 2(B)LLM choice probabilities in two calibrated passes
+Pfinal(v)Calibrated confidence score for candidatev
+Table 10: The formal definition of notations used throughout the paper.
+5403
+
+===== PDF PAGE 22 =====
+Section Template
+Preamble You are a link prediction expert in a dynamic graph. Based on the examples of 
+past interactions, determine which of the two new nodes is more likely to 
+connect with the query node. In the following quadruple ‘(u, r, v, 
+t)‘ examples, ‘u‘ is the source node ID, ‘r‘ is the text describing the link 
+type, ‘v‘ is the destination node ID, and ‘t‘ is the timestamp of the 
+interaction.
+Expert Reasoning Examples Here are some previous cases with expert analysis. Learn from them:
+--- Example Start ---
+Prompt Context:
+{failed_prompt_template}
+Expert Analysis:
+{reasoning_text}
+--- Example End ---
+...
+Golden Positive Examples ### Golden Positive Examples (Confirmed Past Interactions)
+These links have definitely happened:
+({u_id}, {r_his}, {v_his}, {t_his}) ... (one per line)
+Potential Future Links ### Potential Future Links (High-Confidence Candidates)
+Based on analysis, these links are highly likely to happen in the future:
+({u_id}, might interact with, {v_future}, {t_query}) ...
+Ambiguous / Neutral Links ### Ambiguous or Neutral Links (Uncertain Candidates)
+Based on analysis, the likelihood of these links happening is uncertain:
+({u_id}, might interact with, {v_neutral}, {t_query}) ...
+Unlikely Links ### Unlikely Links (Low-Confidence Candidates)
+Based on analysis, these links are very unlikely to happen:
+({u_id}, interact with, {v_unlikely}, {t_query}) ...
+Additional Context ### Additional Context
+1. Common Neighbors Count: The number of common neighbors between {u_id} and 
+Candidate {v_true} is {num_true} ...
+2. Historical Interaction Frequency: {u_id} and Candidate {v_true} have 
+interacted {t_true} times ...
+3. Semantic Similarity Score: The semantic similarity score between {u_id} and 
+Candidate {v_true} is {sem_true}.
+Instruction & Question Now, based on all the examples above, analyze the examples and answer the 
+following question. The correct answer could be either A or B. You must only 
+output the letter of the correct option A or B.
+Question: Which node is more likely to link with node {u_id}?
+A: {v_true}
+B: {v_neg}
+Answer:
+Figure 9: The prompt template for self-diagnosis reasoning.
+5404
+
+===== PDF PAGE 23 =====
+Section Template
+Preamble You are a link prediction expert in a dynamic graph. Based on the examples of 
+past interactions, determine which of the two new nodes is more likely to 
+connect with the query node. In the following quadruple ‘(u, r, v, t)‘ examples, 
+‘u‘ is the source node ID, ‘r‘ is the text describing the link type, ‘v‘ is the 
+destination node ID, and ‘t‘ is the timestamp of the interaction.
+Golden Positive Examples ### Golden Positive Examples (Confirmed Past Interactions)
+These links have definitely happened:
+({u_id}, {r_his}, {v_his}, {t_his}) ... (one per line)
+Potential Future Links ### Potential Future Links (High-Confidence Candidates)
+Based on analysis, these links are highly likely to happen in the future:
+({u_id}, might interact with, {v_future}, {t_query}) ...
+Ambiguous / Neutral Links ### Ambiguous or Neutral Links (Uncertain Candidates)
+Based on analysis, the likelihood of these links happening is uncertain:
+({u_id}, might interact with, {v_neutral}, {t_query}) ...
+Unlikely Links ### Unlikely Links (Low-Confidence Candidates)
+Based on analysis, these links are very unlikely to happen:
+({u_id}, interact with, {v_unlikely}, {t_query}) ...
+Original Question Now, based on all the examples above, analyze the examples and answer the 
+following question. The correct answer could be either A or B. You must only 
+output the letter of the correct option A or B.
+Question: Which node is more likely to link with node {u_id}?
+A: {v_true}
+B: {v_neg}
+Case Analysis The correct answer was A: {v_true}. Based on the context provided in the prompt, 
+please provide a brief analysis explaining why node {v_true} was the more likely 
+connection.
+Reasoning: 
+Figure 10: The prompt template for few-shot example construction.
+5405

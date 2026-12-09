@@ -1,0 +1,21 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+*.log
+*.jsonl
+lsm_tkg/.env
+lsm_tkg/data/
+lsm_tkg/baselines/
+lsm_tkg_paper/references_pdf/*.pdf
+# LaTeX build artifacts
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.out
+*.synctex.gz
+*.toc
+*.nav
+*.snm
+*.vrb

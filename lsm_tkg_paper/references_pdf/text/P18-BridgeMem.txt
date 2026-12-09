@@ -1,0 +1,580 @@
+
+===== PDF PAGE 1 =====
+BRIDGEMEM: CAUSAL DYADIC TRANSITION RESIDUALS FOR TEMPORAL
+KNOWLEDGE GRAPH FORECASTING
+Zeyan Li1, Libing Chen2, Shengda Zhuo3, Yin Tang3, Jianfeng Xu1∗
+1 Shanghai Jiao Tong University,2 University of Chicago, 3 Jinan University
+ABSTRACT
+Temporal knowledge graph forecasting aims to infer future rela-
+tional facts from the temporal structure of observed events. Exist-
+ing forecasters mainly summarize history through entity states, rela-
+tion states, paths, or exact recurrence. These views often miss pair-
+specific transition evidence, that is, the way prior relations between
+the query actor and a candidate change the odds of the target rela-
+tion. We introduce BRIDGEMEM, which estimates this quantity as
+a residual added to the log scores of a frozen full-vocabulary fore-
+caster. For each candidate, BRIDGEMEMretrieves the pair’s events
+that strictly precedet, encodes their relations, directions, and lags,
+and converts them into a likelihood-ratio correction. A support-
+adaptive empirical-Bayes reader trusts exact transition counts where
+they are abundant and backs off to a learned attention estimator
+where they are sparse. The backbone’s own uncertainty gates the
+correction, so confident queries and candidates without dyadic his-
+tory are left unchanged. On five benchmarks, BRIDGEMEMim-
+proves on the strongest of nine baselines from 2021–2026 in all 20
+filtered MRR and Hits@{1,3,10}comparisons, with MRR gains of
+0.0213, 0.0164, 0.0216, 0.0112, and 0.0028 over the best prior result.
+These results show the value of explicit dyadic transition modeling.
+Index Terms—temporal knowledge graphs, link forecasting,
+event memory, temporal reasoning
+1. INTRODUCTION
+Temporal knowledge graph (TKG) forecasting answers queries such
+as(a, r,?, t)by ranking entities from the events observed beforet.
+Although the evaluation is a ranking task, the evidence supporting
+a candidate is inherently dyadic. It depends on the target relationr
+and on what has happened between the query actoraand that spe-
+cific candidate. For a future consultation between two countries,
+as in(Country A,consult,?, t), earlier aid and visits argue for it,
+while earlier disputes argue against it (Figure 1). Existing forecast-
+ers, however, fail to capture this signal. Entity states summarize a
+candidate’s neighborhood without recording which events involved
+the query actor, and copy distributions fire only when the exact same
+relation has occurred on the pair before. As a result, two candi-
+dates with similar entity-level states receive similar scores, even if
+only one has a direct interaction history witha. What is missing is
+the quantity both views discard, that is, how much the observed se-
+quence of relations on the actor–candidate pair should shift the odds
+of the queried relation.
+Existing TKG forecasters can be broadly grouped by how they
+read history. One family models the continuous evolution of facts.
+Know-Evolve uses a temporal point process [1], RE-Net recurrently
+aggregates event history [2], RE-GCN evolves entity and relation
+∗Corresponding author.
+Query:(Country A,consult,?, t)
+A
+B
+C
+?
+Country A
+Country B
+Country C
+provide aid,t−3
+visit,t−1
+criticize,t−3
+sanction,t−1
+consult,t
+Entity/copy view
+pair provenance is collapsed
+S0(q, B)≈S 0(q, C)
+Dyadic transition view
+[aid→visit]̸=
+[criticize→sanction]
+A(q, B)̸=A(q, C)
+Fig. 1. The resolution mismatch. Entity/copy views collapse the
+queried actor–candidate dyad, while typed dyadic histories preserve
+distinct transition evidence.
+states over snapshots [3], TiRGN combines local and global recur-
+rence [4], and EST tunes entity states to harmonize structure with
+sequence [5]. These methods capture temporal dynamics effectively,
+but they summarize a candidate through entity or relation states.
+The resulting evidence is not addressed to the ordered pair between
+the query actor and the candidate, so it cannot record which cross-
+relation events actually occurred on that pair.
+A second family exploits recurrence and explicit reasoning
+structures. CyGNet copies repeated facts [6], CENET separates
+historical from non-historical candidates [7], and HRI retrieves his-
+torical repetitions [8]. CluSTeR, xERTE, TimeTraveler, TLogic,
+TPAR, CSI, CoH, and INFER go further by retrieving clue graphs,
+expanding query-relevant subgraphs, searching temporal paths,
+applying temporal logical rules, or separating causal subhistories
+[9, 10, 11, 12, 13, 14, 15, 16]. Dynamic graph memories such as
+JODIE, DyRep, and TGN provide another variant, storing time-
+stamped node memories that evolve after interactions [17, 18, 19].
+Despite their differences, these methods usually address history at a
+coarser resolution than the final ranking decision. They can model
+entity activity, relation recurrence, and temporal paths, but they do
+not assign a separate transition effect to the ordered pair(a, c). This
+leaves no explicit dyadic quantity for the prior events on(a, c),
+a term that preserves directionality, recency, and relation-specific
+transition evidence for target relationr.
+Capturing it calls for a memory addressed by the ordered actor–
+candidate pair, whose stored value keeps the transition sequence in-
+tact. Such a memory must also distinguish a reliable repeated transi-
+tion from a one-off sparse observation, since an exact lookup alone
+would merely exchange representation loss for frequency noise. We
+arXiv:2609.29268v1  [cs.LG]  24 Sep 2026
+
+===== PDF PAGE 2 =====
+propose BRIDGEMEM, which estimates this quantity as a candidate-
+specific likelihood-ratio residual on top of a frozen full-vocabulary
+forecaster. For each subject–candidate pair, BRIDGEMEMretrieves
+the strictly prior events on the pair and forms two estimates of the
+next relation, an attention encoder over relation, direction, and re-
+cency tokens, and a smoothed count of the same transition contexts.
+A support-dependent mixture uses counts when evidence is abundant
+and the neural estimate when it is sparse. The evidence is expressed
+relative to the marginal target-relation prior, so common relations
+do not receive an indiscriminate boost. The frozen forecaster’s own
+oracle uncertainty gates the residual, so confident decisions change
+little. Ambiguous queries, by contrast, admit a larger correction.
+Candidates without dyadic history keep their original scores. This
+work makes three contributions.
+• We formulate candidate-ranking evidence as a dyadic relation-
+transition likelihood ratio instead of another entity represen-
+tation.
+• We introduce a support-adaptive count/neural estimator and
+an oracle-uncertainty gate that improve a frozen forecaster
+without end-to-end retraining.
+• We show on five benchmarks that BRIDGEMEMimproves
+over nine prior methods on all filtered MRR and Hits@{1,3,10}
+comparisons.
+2. BRIDGEMEM
+2.1. Causal Dyadic State
+LetG <t denote all facts strictly beforet. We build on a frozen
+CENET forecaster, which for an object queryq= (a, r,?, t)returns
+full-vocabulary scoresp 0(c|q)over candidatesc∈ Etogether
+with a query-level history-oracle probabilityu q. Subject queries
+are handled by reciprocal relations in the same form. The resid-
+ualA(q, c)is built from evidence specific to the ordered pair(a, c).
+The dyadic stateB a,c,t contains theK= 8most recent events be-
+tweenaandcwithin a window of 65 snapshots. Eventjrecords its
+original relationr j, its orientationd j ∈ {0,1}relative toa, and its
+lag∆t j =t−t j. Direction is kept because an edgea→cand
+its reverse can be followed by different transitions even when they
+carry the same relation label. A strict search boundary excludes all
+events att, so both training and evaluation use exactly the informa-
+tion available immediately before the forecast. We use logarithmic
+recency bins with edges{0,1,4,16,64}and form
+zj =e rj +e dj +e b(∆tj),
+αj = softmaxj(w⊤ tanhz j),m=
+X
+j∈Ba,c,t
+αjzj. (1)
+The sparse index is keyed by the ordered actor–candidate pair,
+and storing both orientations once lets the same index serve ob-
+ject queries and reciprocal subject queries. Attention weighting
+allows a recent salient event to dominate the pooled vector, while
+older transitions are still retained. Truncation bounds every read
+byK. Candidates with no qualifying event receive zero residual
+and keep their backbone score, so BRIDGEMEMchanges only rank
+comparisons for which dyadic evidence exists.
+2.2. Neural and Count-Based Transition Evidence
+The attention state predicts the next relation on the dyad,
+pθ(r|B) = softmax (MLP(LN(m)) + logπ) r ,
+Ann = logp θ(r|B)−logπ r, (2)
+whereπis the marginal relation prior. Subtractinglogπ r measures
+how much the retrieved history raises the odds ofrrelative to its cor-
+pus frequency, so a globally frequent relation is not rewarded for fre-
+quency alone. The neural reader pools several events and shares pa-
+rameters across relations and recency bins. It may, however, smooth
+away a repeated transition that is already well estimated by data.
+In parallel, we retain such high-support evidence through smoothed
+transition probabilitiesp ct(r|d j, rj, bj)estimated from the causal
+training prefix. Evidence from the retrieved events is accumulated
+as
+Act = log
+X
+j∈Ba,c,t
+pct(r|d j, rj, bj)−logπ r.(3)
+Because the count reader conditions on relation, direction, and re-
+cency rather than entity identities, it can reuse transitions observed
+on other dyads while still preserving the local event that triggered the
+lookup. Exact counts are reliable for frequent transition contexts, but
+their variance is high on rare ones. The neural reader behaves dif-
+ferently. It shares strength across sparse observations, at the cost of
+blurring sharp empirical regularities. Letn B be the total count sup-
+porting the retrieved transition tokens andρ B =τ /(n B +τ). We
+combine the two likelihood ratios in probability space,
+A(q, c) = log
+h
+(1−ρ B)eAct +ρ BeAnn
+i
+, τ= 100.(4)
+High-support dyads therefore keep the empirical estimator. Sparse
+dyads back off smoothly to the learned one. Because the mixture is
+taken before the final logarithm,A(q, c)remains a likelihood-ratio
+correction that can be added directly to the backbone log score.
+2.3. Uncertainty-Gated Residual
+CENET’s oracle decides whether historical or non-historical entities
+should be favored. A correction is most useful when this decision is
+uncertain, so we useg(q) = 4u q(1−u q)and score
+S(q, c) = log max{p0(c|q), ϵ}+λg(q)A(q, c),(5)
+whereϵ= 10 −12. The gate vanishes at confident oracle decisions
+and peaks atu q = 0.5. It is deterministic and reuses the uncertainty
+the frozen model already produces, adding no trainable parameters.
+The residual changes candidate scores only when the backbone is
+uncertain about the query and the candidate has a nonempty dyadic
+history. This prevents a transition match from overriding a confi-
+dent full-vocabulary prediction. For WIKI, whose released CENET
+oracle is effectively discrete, validation selects the ungated form
+g(q) = 1. The coefficientλis selected on a fixed validation grid and
+equals 1 on ICEWS 2014, ICEWS 2018, and GDELT, 2 on ICEWS
+2005–2015, and 10 on WIKI. The backbone is kept fixed, isolating
+the effect of the residual.
+2.4. Training and Selection
+Each training example asks the encoder to predict the relation of the
+next event on a dyad from strictly earlier events on that dyad. We
+minimize cross-entropy over the2|R|directed target relations. The
+objective is self-supervised and never requires scoring the full entity
+vocabulary during training. The count reader is estimated from the
+same causal prefix but has no learned parameters. Only the event
+embeddings, attention vector, and transition head receive gradients.
+A chronological 90/10 split inside the official training prefix se-
+lects the epoch by validation negative log likelihood, and training
+stops after three non-improving checks. We then refit for the selected
+budget on the complete training prefix. Aggregate validation MRR
+
+===== PDF PAGE 3 =====
+TKG history and query Causal dyadic memory Transition evidence Support-adaptive mixing Residual entity ranking
+Frozen CENET backbone
+G₁ (t₁)
+G ₁ (t ₁)ₜ₋ ₜ₋
+⋮
+⋮
+Time
+t′ < t
+Query at time t
+q = (s, r, ?, t)
+r
+s ?
+Ordered pair (s, c)
+s c
+r₁, t₁
+r₂, t₂
+⋯
+Historical directed events (t  < t)ⱼ
+Dyadic event memory
+(last K events)
+Relation Direction Recency
+r₁ d₁ b₁
+r₂ d₂ b₂
+⋯ ⋯ ⋯
+rₖ dₖ bₖ
+Last K = 8 events, t  < tⱼ
+Neural reader
+Event tokens
+r₁ d₁ b₁
+r₂ d₂ b₂
+⋯ ⋯ ⋯
+rₖ dₖ bₖ
+Attention
+pooling MLP Aₙₙ
+Next-relation loss
+(training only)
+Count reader
+r d b count
+r₁ d₁ b₁ n₁
+r₂ d₂ b₂ n₂
+⋯ ⋯ ⋯ ⋯
+rₖ dₖ bₖ nₖ
+A꜀ₜ
+Evidence relative to relation prior
+Historical support n(B)
+ρ = τ / (n(B) + τ)
+τ = 100
+Neural evidence
+ρ · exp(A )ₙₙ
+Count evidence
+(1 − ρ) · exp(A )꜀ₜ
++
+Mixed evidence score
+A = log [ρ exp(A ) +ₙₙ
+(1 − ρ) exp(A )]꜀ₜ
+Sparse history Dense history
+Neural dominates Counts dominate
+Inputs from backbone
+log p₀(c|q),  u(q)
+Query adaptation
+g(q) = 4u(q)(1 − u(q))
+Final score
+S(q,c) = log p₀(c|q) +
+λg(q)A(q,c)
+A(q,c)
+Rank entities c
+c₁
+c₂
+c₃
+⋯
+No dyadic history: unchanged score
+WIKI: g(q) = 1
+BridgeMem
+Fig. 2. Overview of BRIDGEMEM. A frozen full-vocabulary forecaster supplies base scores and oracle uncertainty. For each candidate,
+BRIDGEMEMretrieves strictly prior events on the ordered actor–candidate dyad, combines neural and count-based transition evidence ac-
+cording to its support, and applies the resulting likelihood-ratio residual only when the backbone is uncertain.
+selectsλ, the gate, and the shrinkage setting under the constraint that
+none of MRR or Hits@{1,3,10}decreases relative to the frozen
+backbone. After selection, the encoder and count table are refitted
+on train plus validation and the test split is evaluated once. With the
+backbone frozen, training cost scales with the number of sampled
+dyadic transitions, while inference requires at mostKindexed reads
+per candidate.
+3. EXPERIMENTS
+3.1. Experimental Setup
+We use ICEWS 2014, ICEWS 2018, and ICEWS 2005–2015 with
+the chronological splits established for temporal KG evaluation [20].
+GDELT is derived from the global event database [21], while WIKI
+follows the temporal validity benchmark [22]. The five datasets con-
+tain 7.1k, 23.0k, 10.5k, 7.7k, and 12.6k entities, with 230, 256, 251,
+240, and 24 relations, respectively. Every system predicts objects
+and reciprocal subjects, and reports query-micro filtered MRR and
+Hits@{1,3,10}. All benchmark ranks are computed on the com-
+plete query sets. Filtering follows the released CENET protocol,
+removing non-gold entities recorded as another true answer to the
+same directed query in the evaluated data.
+We compare CyGNet, RE-GCN, TiRGN, CENET, HRI, TPAR,
+CSI, INFER, and EST. Table 1 lists their publication years. We rerun
+all baselines on the same processed files using the shared evaluation
+protocol. To isolate the effect of the residual, we keep the data split,
+reciprocal-query construction, filtering code, and metric aggregation
+identical across methods. RE-GCN and TiRGN run for at most 500
+epochs, are validated after every epoch, and stop after five consecu-
+tive validation-MRR checks without a strict improvement; only the
+validation-best checkpoint is read once on test. CENET uses its fixed
+30-epoch backbone plus 20-epoch oracle schedule, while CyGNet
+uses a 30-epoch cap with patience of three. The matched backbone
+is the released CENET model and checkpoint for each dataset.
+BRIDGEMEMuses 64-dimensional event embeddings, a 128-
+unit transition head, AdamW at10 −3, batches of 8,192 transition
+examples, and at most 20 selection epochs. Each run samples at
+most two million transition examples and uses patience of three for
+internal chronological validation. With|R|original relations, the
+memory adds322|R|+ 8,961trainable parameters, while the em-
+pirical transition table has no learned parameters. Each run uses one
+of five fixed seeds (42–46), which determine initialization, negative
+sampling, and data-loader order; reported results are averaged across
+the five runs.
+We retain complete per-query ranks within every run for ag-
+gregate and mechanism analyses. Selection is locked before test
+evaluation. Mean validation MRR improves on all five datasets,
+and no dataset shows a decrease in mean validation H@1, H@3, or
+H@10. The per-dataset validation MRR before and after selection is
+0.5863 /0.5433 /0.6919 /0.6455 /0.8523 and 0.6003 /0.5556 /0.7098
+/0.6551 /0.8536 on ICEWS 2014, ICEWS 2018, ICEWS 2005–2015,
+GDELT, and WIKI, respectively.
+3.2. Main Results
+Table 1 reports all five benchmarks and all four metrics. BRIDGE-
+MEMimproves MRR over the strongest prior result by 0.0213 on
+ICEWS 2014, 0.0164 on ICEWS 2018, 0.0216 on ICEWS 2005–
+2015, 0.0112 on GDELT, and 0.0028 on WIKI. Every H@1, H@3,
+and H@10 entry improves as well, giving 20 strict wins in 20
+comparisons. The smallest margin is WIKI H@10 at 0.0002 over
+TiRGN; the largest is ICEWS 2005–2015 H@3 at 0.0233 over
+CENET.
+The gains are concentrated in the top-ranked candidates rather
+than in low-ranked entities. On the three ICEWS datasets, the im-
+provements over the strongest prior method are 0.0164–0.0228 at
+H@1 and 0.0165–0.0233 at H@3, comparable to or larger than
+the corresponding H@10 gains. GDELT shows the same pattern
+at a larger scale, where the residual improves H@1/H@3/H@10
+by 0.0121/0.0108/0.0103 over more than 610k bidirectional test
+queries. WIKI is already near saturation under CENET, yet all four
+metrics still improve, with most of the remaining gain at H@1. This
+indicates that the residual reorders near-tied top candidates rather
+
+===== PDF PAGE 4 =====
+Table 1. Complete filtered entity-forecasting matrix. Each dataset repeats MRR, H@1, H@3, and H@10. The last block reports BRIDGE-
+MEMand its per-metric improvement over the strongest prior method; all deltas are positive.
+Method ICEWS 2014 ICEWS 2018 ICEWS 05–15 GDELT WIKI
+MRR H@1 H@3H@10MRR H@1 H@3H@10MRR H@1 H@3H@10MRR H@1 H@3H@10MRR H@1 H@3H@10
+CyGNet (2021) .3863.2871.4324 .5815.2767.1799.3145 .4702.4056.2993.4576 .6116.2056.1280.2198 .3583.6580.5706.7124 .8251
+RE–GCN (2021) .4221.3185.4718 .6215.3249.2235.3664 .5238.4670.3618.5236 .6691.1995.1265.2124 .3422.7763.7386.8034 .8368
+TiRGN (2022) .4478.3411.5062 .6493.3366.2311.3811 .5434.4950.3861.5559 .7016.2173.1364.2341 .3778.8164.7780.8509 .8710
+CENET (2023) .5683.5206.5857 .6617.5253.4831.5384 .6055.6914.6560.7038 .7595.6428.6161.6491 .6899.8681.8660.8702 .8710
+HRI (2024) .3760.2970.4154 .5242.2839.2035.3203 .4378.4434.3504.4963 .6170.2465.1667.2714 .4001.8155.7736.8571 .8701
+TPAR (2024) .3369.2492.3686 .5073.2312.1456.2581 .4004.3387.2460.3767 .5223.1583.0993.1620 .2717.4977.4769.5106 .5275
+CSI (2024) .3306.2423.3654 .5002.2481.1593.2786 .4239.3832.2882.4275 .5638.1682.1059.1760 .2866.5173.4931.5310 .5568
+INFER (2025) .3054.2209.3350 .4718.2369.1523.2636 .4056.3547.2587.3964 .5443.1661.1046.1723 .2845.5051.4846.5172 .5375
+EST (2026) .2504.1589.2843 .4343.1990.1186.2182 .3645.3125.2155.3525 .5064.1535.0956.1566 .2647.4993.4703.5155 .5513
+BRIDGEMEM.5896.5429.6073 .6791.5417.4995.5549 .6218.7130.6788.7271 .7782.6540.6282.6599 .7002.8709.8707.8711 .8712
+Gain vs. best (all +).0213.0223.0216 .0174.0164.0164.0165 .0163.0216.0228.0233 .0187.0112.0121.0108 .0103.0028.0047.0009 .0002
+.005
+.010
+.015
+.020
+.025
+∆score
+ICEWS
+2014
+ICEWS
+2018
+ICEWS
+05–15
+GDELT WIKI
+MRR H@1 H@3 H@10
+Fig. 3. Test-set gain from the complete count/neural transition resid-
+ual over the identical frozen CENET scores. All 20 metric deltas are
+positive; full metric values appear in Table 1.
+Table 2. Current BRIDGEMEMfitting cost on one NVIDIA H20. All
+times are in seconds. Added parameters exclude the frozen CENET
+backbone. Select+fit includes chronological epoch selection and the
+train-only refit; Final refit trains on train plus validation for the se-
+lected epoch budget.
+Dataset Params. Epoch Trans. Select+fit Final refit
+ICEWS 2014 83,021 20 88,988 86.2 55.0
+ICEWS 2018 91,393 20 448,044 329.7 194.3
+ICEWS 05–15 89,783 20 476,338 350.4 217.6
+GDELT 86,241 18 2,000,000 1424.2 656.7
+WIKI 16,689 15 1,048,280 613.3 340.6
+than merely promoting low-ranked entities. The final row of Ta-
+ble 1 reports the signed gain over the best of the nine prior methods
+separately for every metric.
+3.3. Mechanism Control and Efficiency
+Figure 3 reports the effect of removing the learned and count-based
+transition residual while keeping the backbone, candidate set, fil-
+ter, and evaluated queries fixed. The resulting metric drops equal
+the gains reported above, and all 20 metric deltas are positive. The
+effect is strongest on ICEWS 2005–2015 and ICEWS 2014, where
+multi-year actor histories provide more cross-relation transitions. It
+remains positive on dense GDELT, so the memory is not restricted to
+a small benchmark. The smaller WIKI gain is also informative. With
+only 24 relations and a backbone MRR of 0.8681, little ranking error
+remains, yet dyadic evidence still improves H@1 by 0.0047 without
+reducing the broader cutoffs.
+Table 2 shows that the learned memory adds only 16.7k–91.4k
+parameters, far below the cost of retraining the frozen entity fore-
+caster. Runtime grows with the number of sampled transitions, not
+with the entity vocabulary. Even GDELT, capped at two million tran-
+sition examples, requires 1,424 seconds for selection plus the train-
+only refit and 657 seconds for the final train-plus-validation refit,
+while the other final refits finish in under six minutes. The improve-
+ment therefore comes from what is read at scoring time. It does not
+come from increased backbone capacity.
+4. CONCLUSION
+BRIDGEMEMbrings dyadic transition evidence to temporal knowl-
+edge graph forecasting. It retrieves the events on the ordered actor–
+candidate pair that strictly precede the forecast, encodes their re-
+lations, directions, and lags, and converts them into a likelihood-
+ratio residual on top of a frozen CENET forecaster. Count-based
+and neural estimates are mixed according to transition support. The
+backbone’s history-oracle uncertainty then gates the correction. The
+backbone forecaster is never retrained, and only a small number of
+additional parameters are introduced, so the residual can be attached
+to an existing full-vocabulary scorer without changing its training
+procedure or its inference budget. The residual is therefore com-
+plementary to, rather than a replacement for, the backbone’s entity-
+level scoring. On five benchmarks, the residual improves all 20 re-
+ported MRR and Hits@{1,3,10}comparisons over the strongest of
+nine prior methods, while adding only 16.7k–91.4k parameters. The
+gains are largest on the datasets with rich multi-year interaction his-
+tories, where the dyadic state has more cross-relation transitions to
+draw on, and they remain positive on WIKI even though the back-
+bone is already close to saturation. These results suggest that the
+dyadic transition signal is complementary to what entity-level and
+path-level forecasters already capture.
+Our method has several limitations. The dyadic state uses a fixed
+window ofK= 8events and a fixed support thresholdτ= 100
+across all datasets. The gate andλare selected on validation, not
+learned, and we did not tune these per dataset. Future work can
+learn the window, the mixing weight, and the gate jointly with the
+encoder, and can attach the same residual to recurrent or path-based
+forecasters to test whether the gains transfer across backbones.
+
+===== PDF PAGE 5 =====
+5. REFERENCES
+[1] Rakshit Trivedi, Hanjun Dai, Yichen Wang, and Le Song,
+“Know-Evolve: Deep temporal reasoning for dynamic knowl-
+edge graphs,” inProceedings of the 34th International Con-
+ference on Machine Learning, 2017, vol. 70 ofProceedings of
+Machine Learning Research, pp. 3462–3471.
+[2] Woojeong Jin, Meng Qu, Xisen Jin, and Xiang Ren, “Re-
+current event network: Autoregressive structure inference over
+temporal knowledge graphs,” inProceedings of the 2020 Con-
+ference on Empirical Methods in Natural Language Processing
+(EMNLP), 2020, pp. 6669–6683.
+[3] Zixuan Li, Xiaolong Jin, Wei Li, Saiping Guan, Jiafeng Guo,
+Huawei Shen, Yuanzhuo Wang, and Xueqi Cheng, “Temporal
+knowledge graph reasoning based on evolutional representa-
+tion learning,” inProceedings of the 44th International ACM
+SIGIR Conference on Research and Development in Informa-
+tion Retrieval, 2021, pp. 408–417.
+[4] Yujia Li, Shiliang Sun, and Jing Zhao, “TiRGN: Time-guided
+recurrent graph network with local-global historical patterns
+for temporal knowledge graph reasoning,” inProceedings of
+the Thirty-First International Joint Conference on Artificial In-
+telligence (IJCAI), 2022, pp. 2152–2158.
+[5] Siyuan Li, Yunjia Wu, Yiyong Xiao, Pingyang Huang, Peize
+Li, Ruitong Liu, Yan Wen, and Te Sun, “Evolving beyond
+snapshots: Harmonizing structure and sequence via entity state
+tuning for temporal knowledge graph forecasting,” inPro-
+ceedings of the 64th Annual Meeting of the Association for
+Computational Linguistics (Volume 1: Long Papers), 2026, pp.
+38336–38350.
+[6] Cunchao Zhu, Muhao Chen, Changjun Fan, Guangquan
+Cheng, and Yan Zhang, “Learning from history: Modeling
+temporal knowledge graphs with sequential copy-generation
+networks,” inProceedings of the AAAI Conference on Arti-
+ficial Intelligence, 2021, vol. 35, pp. 4732–4740.
+[7] Yi Xu, Junjie Ou, Hui Xu, and Luoyi Fu, “Temporal knowl-
+edge graph reasoning with historical contrastive learning,” in
+Proceedings of the AAAI Conference on Artificial Intelligence,
+2023, vol. 37, pp. 4765–4773.
+[8] Julia Gastinger, Christian Meilicke, Federico Errica, Timo
+Sztyler, Anett Sch ¨ulke, and Heiner Stuckenschmidt, “History
+repeats itself: A baseline for temporal knowledge graph fore-
+casting,” inProceedings of the Thirty-Third International Joint
+Conference on Artificial Intelligence (IJCAI), 2024, pp. 4016–
+4024.
+[9] Zixuan Li, Xiaolong Jin, Saiping Guan, Wei Li, Jiafeng Guo,
+Yuanzhuo Wang, and Xueqi Cheng, “Search from history and
+reason for future: Two-stage reasoning on temporal knowledge
+graphs,” inProceedings of the 59th Annual Meeting of the As-
+sociation for Computational Linguistics and the 11th Interna-
+tional Joint Conference on Natural Language Processing (Vol-
+ume 1: Long Papers), 2021, pp. 4732–4743.
+[10] Zhen Han, Peng Chen, Yunpu Ma, and V olker Tresp, “Explain-
+able subgraph reasoning for forecasting on temporal knowl-
+edge graphs,” inInternational Conference on Learning Repre-
+sentations (ICLR), 2021.
+[11] Haohai Sun, Jialun Zhong, Yunpu Ma, Zhen Han, and Kun He,
+“TimeTraveler: Reinforcement learning for temporal knowl-
+edge graph forecasting,” inProceedings of the 2021 Confer-
+ence on Empirical Methods in Natural Language Processing
+(EMNLP), 2021, pp. 8306–8319.
+[12] Yushan Liu, Yunpu Ma, Marcel Hildebrandt, Mitchell Joblin,
+and V olker Tresp, “TLogic: Temporal logical rules for ex-
+plainable link forecasting on temporal knowledge graphs,” in
+Proceedings of the AAAI Conference on Artificial Intelligence,
+2022, vol. 36, pp. 4120–4127.
+[13] Kai Chen, Ye Wang, Yitong Li, Aiping Li, Han Yu, and Xin
+Song, “A unified temporal knowledge graph reasoning model
+towards interpolation and extrapolation,” inProceedings of
+the 62nd Annual Meeting of the Association for Computational
+Linguistics (Volume 1: Long Papers), 2024, pp. 117–132.
+[14] Kai Chen, Ye Wang, Xin Song, Siwei Chen, Han Yu, and Aip-
+ing Li, “Temporal knowledge graph extrapolation via causal
+subhistory identification,” inProceedings of the Thirty-Third
+International Joint Conference on Artificial Intelligence (IJ-
+CAI), 2024, pp. 3298–3306.
+[15] Yuwei Xia, Ding Wang, Qiang Liu, Liang Wang, Shu Wu,
+and Xiao-Yu Zhang, “Chain-of-history reasoning for temporal
+knowledge graph forecasting,” inFindings of the Association
+for Computational Linguistics: ACL 2024, 2024, pp. 16144–
+16159.
+[16] Ningyuan Li, Haihong E, Tianyu Yao, Tianyi Hu, Yuhan
+Li, Haoran Luo, Meina Song, and Yifan Zhu, “INFER: A
+neural-symbolic model for extrapolation reasoning on tempo-
+ral knowledge graph,” inThe Thirteenth International Confer-
+ence on Learning Representations (ICLR), 2025.
+[17] Srijan Kumar, Xikun Zhang, and Jure Leskovec, “Predict-
+ing dynamic embedding trajectory in temporal interaction net-
+works,” inProceedings of the 25th ACM SIGKDD Interna-
+tional Conference on Knowledge Discovery & Data Mining,
+2019, pp. 1269–1278.
+[18] Rakshit S. Trivedi, Mehrdad Farajtabar, Prasenjeet Biswal, and
+Hongyuan Zha, “DyRep: Learning representations over dy-
+namic graphs,” inInternational Conference on Learning Rep-
+resentations (ICLR), 2019.
+[19] Emanuele Rossi, Ben Chamberlain, Fabrizio Frasca, Davide
+Eynard, Federico Monti, and Michael Bronstein, “Temporal
+graph networks for deep learning on dynamic graphs,” 2020.
+[20] Alberto Garc ´ıa-Dur´an, Sebastijan Duman ˇci´c, and Mathias
+Niepert, “Learning sequence encoders for temporal knowledge
+graph completion,” inProceedings of the 2018 Conference on
+Empirical Methods in Natural Language Processing, 2018, pp.
+4816–4821.
+[21] Kalev Leetaru and Philip A. Schrodt, “GDELT: Global data on
+events, location and tone, 1979–2012,” inISA Annual Conven-
+tion, 2013.
+[22] Julien Leblay and Melisachew Wudage Chekol, “Deriving va-
+lidity time in knowledge graph,” inCompanion Proceedings of
+The Web Conference 2018, 2018, pp. 1771–1776.
