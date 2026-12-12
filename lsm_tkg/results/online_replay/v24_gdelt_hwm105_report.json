@@ -1,0 +1,15 @@
+{
+  "decay": {
+    "all_mrr": 0.2285,
+    "tail_mrr": 0.314,
+    "end_subj_cov_pct": 100.0,
+    "p95_us": 1129.6,
+    "query_test_s": 34.23,
+    "write_test_s": 1.16,
+    "evict_test_s": 6.87,
+    "e2e_test_s": 42.26,
+    "evict_triggers": 45,
+    "steady_heap_mb": 56.0,
+    "peak_heap_mb": 79.8
+  }
+}

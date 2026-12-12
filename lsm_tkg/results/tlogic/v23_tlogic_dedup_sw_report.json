@@ -1,0 +1,22 @@
+{
+  "icews18": {
+    "hits@1": 0.1972,
+    "hits@3": 0.3246,
+    "hits@10": 0.4642,
+    "mrr": 0.286,
+    "zero_cand_queries": 4094,
+    "active_edges": 83802,
+    "apply_sec": 3843.3,
+    "eval_sec": 56.07
+  },
+  "icews0515": {
+    "hits@1": 0.3623,
+    "hits@3": 0.5307,
+    "hits@10": 0.6731,
+    "mrr": 0.4697,
+    "zero_cand_queries": 2400,
+    "active_edges": 78436,
+    "apply_sec": 7547.02,
+    "eval_sec": 68.46
+  }
+}

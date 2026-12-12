@@ -1,0 +1,12 @@
+{
+  "icews14": {
+    "hits@1": 0.3221,
+    "hits@3": 0.4598,
+    "hits@10": 0.5776,
+    "mrr": 0.4099,
+    "zero_cand_queries": 1636,
+    "active_edges": 15501,
+    "apply_sec": 615.69,
+    "eval_sec": 3.28
+  }
+}

@@ -1,19 +1,18 @@
 # AGENTS.md — Paper Writing & Collaboration Guide (`lsm_tkg_paper`)
 
-> **Audience**: AI coding/writing assistants (Claude Code, Codex, Antigravity, Cursor) and co-authors collaborating on the **Two-Tier LSM-TKG** paper.
+> **Audience**: AI coding/writing assistants (Claude Code, Codex, Antigravity, Cursor) and co-authors collaborating on **DynaMem** (*Score by Recency, Evict by Dynamics*).
 > **Companion Code Repo**: `../lsm_tkg/` (contains all runnable code, datasets, baselines, and verified raw JSON results).
 
 ---
 
 ## 1. Project Overview & Core Thesis
 
-- **Title (Working)**: *Two-Tier LSM-TKG: Bounded Write-Time Working-Memory Compaction for Streaming Temporal Knowledge Graph Forecasting*
-- **Target Venue**: ACL / EMNLP / CCF-A (8-page main text + unlimited references & appendix).
-- **Core Problem**: Streaming TKG forecasting faces unbounded history growth $O(|E_t|)$. Naive sliding windows starve long-tail entities; global top-K pruning drops tail subjects; flat compaction destroys recent chronological trajectories; and read-time filtering incurs severe latency/token overhead.
-- **Core Method (Two-Tier LSM-TKG)**: Model-agnostic **write-time** working-memory compaction with:
-  1. **L0 Hot Trajectory Ring Buffer** ($W_{\text{hot}}$): preserves exact recent chronological events (with adaptive cap ratio $\alpha$: `0.35` for bursty event streams, `0.90–0.98` for state-persistent graphs).
-  2. **L1 Cold Compacted SSTable**: folds duplicate `(s, r, o)` quads losslessly into $O(1)$ exponential-decay sufficient statistics `(t_last, M_fast, C_total)`.
-  3. **Two-Stage Per-Subject Quota ($k_{\min}=3$) + Decoupled Eviction**: guarantees long-tail subject coverage while decoupling read-time scoring (`M_fast`) from cold-tier eviction (`C_total` on bursty event streams vs. short-decay `M_fast` on state-persistent graphs).
+- **Title (Finalized)**:
+  - **English**: *Score by Recency, Evict by Dynamics: Bounded Working Memory for Streaming Temporal Knowledge Graphs*
+  - **Chinese**: *按近因打分，按动力学淘汰：面向流式时序知识图谱的有界工作记忆*
+- **Method Name**: **`DynaMem`** (*Dynamics-Adaptive Working Memory*; avoids misleading disk-database `LSM / SSTable` terminology while acknowledging LSM-Tree write-time compaction as inspiration).
+- **Target Venue**: **KDD 2027 Cycle 2** (Abstract Jan 18 / Paper Jan 25, 2027, ACM `sigconf` 9-page main body + appendix) or **SIGIR 2027** (Abstract Jan 14 / Paper Jan 21, 2027, ACM `sigconf`).
+- **Core Thesis**: In bounded streaming TKGs ($\tau < t$), read-time scoring and write-time cold-tier eviction serve distinct statistical roles: read-time scoring requires fast recency decay (`eff_mass`), whereas write-time cold-tier retention must adapt to graph dynamics (`C_total` on long-span bursty event streams vs. common-current-time `eff_mass(e, t_cur)` / `t_last` on ultra-bursty streams & state-persistent graphs), protected by a dimensionless hot window $W_{\text{hot}} = \max(1, \lfloor 0.5\tau_{sr}\rfloor)$, decay-aware adaptive per-subject floor quota $k_{\min}^* \in [1, 3]$, two-step valid-only zero-leakage calibration, and in-place `del` eviction (strict $\gamma=1.0$ or high-watermark lazy $\gamma=1.05$).
 
 ---
 
@@ -21,70 +20,72 @@
 
 | Path | Purpose |
 | :--- | :--- |
-| `manuscript/核心Idea一页纸解读-LSM-TKG.md` | **5-Minute Co-Author & AI Onboarding Brief** (plain-language intuition, 2 core scientific insights, 5 headline results, editing red lines). |
-| `manuscript/论文2.0-LSM-TKG-顶会重构版-中文.md` | **Primary Source of Truth (Paper 2.0)** — ACL 2025 / ICLR high-score restructured full Chinese manuscript (5 benchmarks, 4 paradigms, Tables 1–8, Figures 1–6). |
-| `manuscript/论文初稿-LSM-TKG-中文版.md` | Draft 1.0 (preserved for diffing/reference). |
-| `manuscript/CCF-A论文主架构定稿-LSM-TKG流式时序图谱分层工作记忆压缩.md` | High-level narrative & structural blueprint. |
-| `manuscript/acl-core-references.bib` | Verified BibTeX entries (do NOT invent citations!). |
-| `figures/fig1_architecture.{pdf,png,svg}` | Fig 1: Architecture & problem contrast. |
-| `figures/fig2_pareto_scaling.{pdf,png}` | Fig 2: 563-day occupancy, 5% online ablation, P95 vs. MRR Pareto. |
-| `figures/fig3_multiparadigm_ablation.{pdf,png}` | Fig 3: Cross-paradigm full test (TLogic 3 DS, RE-GCN 5 DS, Qwen2.5-7B 3 DS). |
-| `figures/fig4_controls_sensitivity.{pdf,png}` | Fig 4: Static same-quota controls, RAM, $\tau$ sensitivity. |
-| `figures/fig5_case_study.{pdf,png,svg}` | Fig 5: ICEWS14 real test case studies. |
-| `figures/fig6_cross_domain_state_graphs.{pdf,png}` | Fig 6: YAGO & WIKI timescale calibration, tight-budget contrast, $\alpha$ sweep. |
-| `reports/` | Detailed GPU experiment reports (RE-GCN 5-benchmark sidecar, Qwen2.5-7B full ICEWS14). |
-| `writing_guides/` | Top-venue writing & figure checklists (ACL 2025 / ICLR). |
-| `slides/` | Advisor meeting PPTs & speaker notes. |
+| `manuscript/论文2.5-审稿免疫版-中文.md` | **Primary Source of Truth (v2.5)** — Passed 2 full rounds of blind CCF-A review: 4 main tables + 4 main figures + lossless Appendices A–E (6 benchmarks, 520,291 full test facts, unified `%` units, Day-Block Bootstrap 95% CIs, de-confounded `Simple-1Slot`, 3/3 TLogic Dedup-SW). |
+| `manuscript/论文2.4-ACL精炼版-中文.md` | Previous ACL-condensed snapshot (preserved for diffing). |
+| `manuscript/论文2.0`–`2.3*.md` | Historical manuscript snapshots (preserved for diffing). |
+| `manuscript/acl-core-references.bib` | Verified BibTeX entries (29 refs, 0 uncited; do NOT invent citations!). |
+| `figures/fig1_architecture.{pdf,png,svg}` | Main Fig 1: DynaMem architecture & read/write decoupling. |
+| `figures/fig2_pareto_scaling.{pdf,png}` | Main Fig 2: 563-day bounded occupancy, 5% online ablation, P95/E2E Pareto. |
+| `figures/fig3_multiparadigm_ablation.{pdf,png}` | Main Fig 3: Cross-paradigm validation (TLogic 3 DS w/ Dedup-SW, RE-GCN 5 DS, Qwen2.5-7B 3 DS w/ 95% CI). |
+| `figures/fig6_cross_domain_state_graphs.{pdf,png}` | Main Fig 4: 6-benchmark $\rho_1$ separation, cold-key reversal, state-graph dual adaptation. |
+| `figures/fig4_controls_sensitivity.{pdf,png}` | Appendix Fig A1: Modern caches & Floor controls, Rebuild vs. In-Place Peak Heap, GDELT 5%. |
+| `reports/` | Detailed GPU experiment reports & review logs. |
+| `writing_guides/` | Top-venue writing & figure checklists. |
 | `references_pdf/` | Local reference PDFs (gitignored). |
 
 ---
 
-## 3. Frozen Authoritative Numbers (NEVER Alter Without Re-Running Code)
+## 3. Frozen Authoritative Numbers (v2.5, Unified `%` Units, 520,291 Full Test Facts)
 
-All numbers below are verified from raw JSON outputs in `../lsm_tkg/results/`. **Never round inconsistently or copy older probe numbers.**
+All numbers below are verified from raw JSON outputs in `../lsm_tkg/results/`. **Never alter without re-running code.**
 
-### A. Strict Online Fixed-Budget Replay (Table 3, 100% Full Test, 131,914 Facts)
-- **ICEWS14** (13,222 facts): Raw `0.4264` (Tail `0.3543`, 373.7 µs) | 20% LSM `0.4245` vs SW `0.4040` | 5% LSM **`0.4014`** (Tail `0.2755`, 11.4 µs, **32.8×**) vs SW `0.3635`
-- **ICEWS18** (49,545 facts): Raw `0.2957` (Tail `0.2311`, 1,219.5 µs) | 20% LSM `0.2950` vs SW `0.2801` | 5% LSM **`0.2842`** (Tail `0.1789`, 32.2 µs, **37.9×**) vs SW `0.2548`
-- **ICEWS05-15** (69,147 facts, 563 test days): Raw `0.4756` (Tail `0.3995`, 3,013.3 µs) | 20% LSM **`0.4757`** vs SW `0.4710` | 5% LSM **`0.4743`** (Tail `0.3983`, 20.2 µs, **149.2×**) vs SW `0.4602`
+### A. 6-Benchmark Full-Lifecycle Online Bounded Replay (Main Table 1, Unified `%`)
+- **ICEWS14 (5%, 13,222 facts)**: Raw `42.64 / 35.43` | SW `36.35 / 22.29` | Best Global Cache (S3-FIFO) `40.03 / 23.77` | **DynaMem (In-Place, $\gamma=1.0$) `39.61 / 27.37`** (Cov `42.0%`, **55.9×** P95, **-78.5%** Peak Heap, **2.93×** E2E)
+- **ICEWS18 (5%, 49,545 facts)**: Raw `29.57 / 23.11` | SW `25.48 / 14.09` | S3-FIFO `28.03 / 14.08` | **DynaMem (In-Place, $\gamma=1.0$) `27.71 / 18.34`** (Cov `72.4%`, **48.6×** P95, **-76.7%** Peak Heap, **2.50×** E2E)
+- **ICEWS05-15 (5%, 69,147 facts)**: Raw `47.56 / 39.95` (`103.64s`, `57.9 MB`) | Exact Folding `47.56 / 39.95` (`14.85s`, `46.1 MB`) | SW `46.02 / 32.31` | ARC `47.33 / 36.42` | **DynaMem (In-Place, $\gamma=1.0$) `47.45 / 39.98`** (Cov `100.0%`, **306.6×** P95, **-64.2%** Peak Heap `20.7 MB`, **2.17×** E2E `47.69s`)
+- **ICEWS05-15 (20%, Lazy $\gamma=1.05$)**: **`47.56 / 39.95`**, E2E **`11.21s` (`9.25×` vs. Raw, 8 triggers)**, Peak Heap `58.0 MB` ($\gamma=1.10$: `7.56s` / `13.7×`); ICEWS14/18 20% $\gamma=1.05$: E2E **`0.57s` (`4.68×`)** / **`3.09s` (`4.11×`)**.
+- **YAGO (2% raw / 19.1% unique, 20,026 facts)**: Raw `90.81 / 77.84` | SW `83.70 / 72.19` | ARC `84.83 / 67.69` | **DynaMem `90.16 / 76.64`** (**10.8×** P95, **-71.1%** Peak Heap `5.2 MB`, **1.17×** E2E)
+- **WIKI (1% raw / 24.2% unique, 63,110 facts)**: Raw `82.79 / 62.31` | SW `76.58 / 60.06` | ARC `79.26 / 53.91` | **DynaMem `80.93 / 57.40`** (**25.0×** P95, **-73.4%** Peak Heap `8.4 MB`, **3.03×** E2E)
+- **GDELT (5%, 15-min, 305,241 facts, $\gamma=1.05$ auto-selected `eff_mass`)**: Raw `22.97 / 31.54` (`698.71s`, `236.5 MB`) | SW `22.42 / 26.68` | ARC `22.60 / 26.79` | **DynaMem `22.85 / 31.40`** (Cov `100.0%`, **39.3×** P95 `1,129.6 µs`, **-66.3%** Peak Heap `79.8 MB`, **16.5×** E2E `42.26s`; strict $\gamma=1.0$: `22.84 / 31.39`, **28.1×** P95).
 
-### B. State-Persistent Graphs (Section 5.4 & Fig 6, Valid-Calibrated $\tau$)
-- **YAGO** ($\tau=0.5$ yr, lossless `10.5%` edges, 4.4× faster, Raw/Lossless `0.9081 / 0.9080`):
-  - **2% budget** ($B=3,621$): SW `0.8370` (Tail `0.7219`) | Global Decay `0.8502` (Tail `0.5445`) | CountEvict `0.7552` | **LSM Decay+Quota ($\alpha=0.98, k_{\min}=3$) `0.8936` (Tail `0.7628`)** (`+5.66%` vs SW, `+21.83%` Tail vs Global).
-- **WIKI** ($\tau=1.0$ yr, lossless `4.1%` edges, 7.6× faster, Raw/Lossless `0.8279 / 0.8279`):
-  - **1% budget** ($B=6,068$): SW `0.7658` (Tail `0.6006`) | Global Decay `0.7881` (Tail `0.4979`) | CountEvict `0.6704` | **LSM Decay+Quota ($\alpha=0.98, k_{\min}=3$) `0.8109` (Tail `0.5815`)** (`+4.51%` vs SW, `+8.36%` Tail vs Global).
+### B. De-Confounded `Simple-1Slot` & Cold-Key Reversal (Main Tables 3 & 4)
+- **De-confounded `Simple-1Slot` (same $L_0$ + routed `cold_key`) vs. DynaMem**:
+  - ICEWS14: `39.89 / 29.68` vs. `39.61 / 27.37` (Simple-1Slot stronger on 1-yr tight span)
+  - ICEWS18: `27.43 / 19.17` vs. `27.71 / 18.33`
+  - ICEWS05-15: `47.44 / 37.46` vs. **`47.44 / 39.98`** (`+2.52` Tail)
+  - YAGO: `89.26 / 73.00` vs. **`90.16 / 76.64`** (`+0.90` All / `+3.64` Tail)
+  - WIKI: `80.98 / 56.92` vs. `80.93 /` **`57.40`** (`+0.48` Tail)
+  - GDELT ($\gamma=1.05$): `22.84 / 30.31` vs. **`22.85 / 31.40`** (`+1.08` Tail)
+- **Same-Run Cold-Key Reversal + Day-Block Bootstrap 95% CIs (Table 4)**:
+  - ICEWS14 (`count - t_last`): `+0.91` query `[+0.70, +1.10]` / day-block `[+0.63, +1.20]`
+  - ICEWS18 (`count - t_last`): `+1.16` query `[+1.06, +1.27]` / day-block `[+1.06, +1.27]`
+  - ICEWS05-15 (`count - t_last`): `+0.55` query `[+0.48, +0.65]` / day-block `[+0.47, +0.65]`
+  - YAGO $\alpha=0.35$ (`eff_mass - count`): `+16.88` query `[+16.36, +17.36]` / day-block `[+16.55, +17.32]`
+  - WIKI $\alpha=0.35$ (`eff_mass - count`): `+11.93` query `[+11.66, +12.20]` / day-block `[+10.80, +12.98]`
 
-### C. Cross-Paradigm External Validation (Section 4.3 & Fig 3)
-1. **Official TLogic (Table 4, 263,828 Bidirectional Queries, 8 CPU Cores)**:
-   - **ICEWS14** (`w=0`): Raw `0.4304` (1,399s) | LSM-Nat `0.4266` (418s, **3.35×**) | SW-20% `0.4015` (323s, 1,973 empty) | **LSM-20% `0.4072` (260s, 5.38×, 1,153 empty)**
-   - **ICEWS18** (`w=200`): Raw 419k OOM on 62GB (paper `0.2982`) | LSM-Nat `0.2937` (3,767s) | SW-20% `0.2825` (3,412s, 4,955 empty) | **LSM-20% `0.2858` (2,820s, 17.3% faster, 3,122 empty = -37.0%)**
-   - **ICEWS05-15** (`w=1000`): LSM-Nat `0.4698` (6,502s) | SW-20% `0.4690` (27,869s) | **LSM-20% `0.4697` (6,430s, 4.33× faster than SW, matches full-graph paper `0.4697`)**
-2. **Official RE-GCN + LSM-TKG Sidecar Fusion (Table 5, 5 Benchmarks, 430,100 Bidirectional Queries)**:
-   - **ICEWS14** ($\lambda=0.4$): `0.3929 → 0.4332` (`+4.03%` @ 20%), `0.4299` (`+3.70%` @ 5%, vs SW `+0.0037`, 95% CI `[+0.0023, +0.0052]`)
-   - **ICEWS18** ($\lambda=0.3$): `0.3049 → 0.3254` (`+2.05%`, CI `[+0.0195, +0.0215]`), `0.3251` (`+2.02%` @ 20%)
-   - **ICEWS05-15** ($\lambda=0.3$): `0.4432 → 0.4840` (`+4.08%`, CI `[+0.0398, +0.0418]`), `0.4840` (`+4.08%` @ 20%), `0.4835` (`+4.03%` @ 5%)
-   - **YAGO** ($\lambda=0.5$): `0.8242 → 0.9057` (`+8.15%`, CI `[+0.0792, +0.0837]`), **`0.9058` (`+8.16%` @ 5.2% raw edges)**
-   - **WIKI** ($\lambda=0.5$): `0.7859 → 0.8207` (`+3.49%`, CI `[+0.0340, +0.0358]`), **`0.8203` (`+3.45%` @ 2.1% raw edges, vs SW `+0.0002`, CI `[+0.0001, +0.0004]`)**
-3. **Qwen2.5-7B-Instruct-AWQ (Table 7, 3 ICEWS Full Tests = 131,914 Facts, 99.99%–100% Parse Rate)**:
-   - **ICEWS14**: E2E SW `0.4040` vs **LSM `0.4291` (`+0.0252`, CI `[+0.0222, +0.0282]`)** | Iso Raw `0.4283` vs **LSM `0.4313` (`+0.0030`, CI `[+0.0007, +0.0051]`)**
-   - **ICEWS18**: E2E SW `0.2804` vs **LSM `0.2994` (`+0.0189`, CI `[+0.0176, +0.0203]`)** | Iso Raw `0.2973` vs **LSM `0.3004` (`+0.0031`, CI `[+0.0020, +0.0043]`)**
-   - **ICEWS05-15**: E2E SW `0.4732` vs **LSM `0.4814` (`+0.0082`, CI `[+0.0071, +0.0093]`)** | Iso Raw `0.4791` vs **LSM `0.4813` (`+0.0021`, CI `[+0.0011, +0.0032]`)**
+### C. Cross-Paradigm External Validation (Main Table 2 & Appendix D)
+1. **Official TLogic (20% pre-test static snapshot, 3/3 Dedup-SW symmetry, 263,828 bidirectional queries)**:
+   - **ICEWS14**: Dedup-SW `40.99` (`615.7s`, 1,636 empty) vs. **DynaMem `40.72` (`260.0s`, 2.37× faster, 1,153 empty = -29.5%)**
+   - **ICEWS18**: Dedup-SW `28.60` (`3,843.3s`, 4,094 empty) vs. **DynaMem `28.58` (`2,819.9s`, 26.6% faster, 3,122 empty = -23.7%)** (Raw OOM on 62GB)
+   - **ICEWS05-15**: Dedup-SW `46.97` (`7,547.0s`) vs. **DynaMem `46.97` (`6,430.2s`, 14.8% faster; 4.33× vs. raw SW)**
+2. **Official RE-GCN Sidecar (5 benchmarks, 430,100 bidirectional queries)**: `+1.85` to `+8.16` All / `+3.38` to `+10.51` Tail vs. pure RE-GCN; vs. equal-edge Dedup-SW, tight-budget Tail gains on ICEWS14 (`+1.30*`), ICEWS05-15 (`+0.57*`), WIKI (`+0.11*`) and 23%–36% sidecar speedup (honestly noting ICEWS18 5% `-0.38` CI `[-0.65, -0.11]`).
+3. **Qwen2.5-7B-Instruct-AWQ (3 ICEWS = 131,914 facts)**: E2E `+0.82` to `+2.52` vs. SW; Fixed-Candidate 18-item `+0.21` to `+0.31` (95% CI > 0; gains come from deduplicated unique coverage + explicit counts rather than chronological ordering, since shuffling $L_0$ changes MRR by only `0.03`).
 
 ---
 
 ## 4. Scientific Integrity & Writing Red Lines
 
-1. **Never overclaim negative results**:
-   - Explicitly state that LSM-TKG is **NOT** a supervised GNN training-set filter (`0.3929 → 0.2434` due to popularity label shift); its proper integration with GNNs is inference-time sidecar fusion.
-   - Explicitly state the **domain eviction duality**: `C_total` wins on bursty event streams (ICEWS) but hurts state-persistent graphs (YAGO/WIKI, `-7.3%` to `-9.2%`), where short-decay `M_fast` eviction is required.
-   - Explicitly report Python dict-rebuild peak RAM alongside steady-state RAM.
-2. **Never fabricate citations or numbers**: Only cite papers verified in `manuscript/acl-core-references.bib` or confirmed via web/arXiv lookup.
-3. **Keep figure links relative**: Always use `../figures/<name>.png` in Markdown and `figures/<name>.pdf` in LaTeX so both co-authors can build on any OS.
+1. **Always write `eff_mass(e, t_cur)`** (common current-time decayed mass) for the cold-layer decay sorting key — NEVER write raw stored `M_fast` as the eviction key.
+2. **Never overclaim**:
+   - Frame Appendix A as a **mechanistic model** generating testable directional predictions ($0 < q < 1$, strictly decreasing / asymptotically exponential), NOT a strict MRR optimality theorem.
+   - Frame valid calibration as achieving within `≤ 0.26` pts of the best predefined DynaMem candidate cold key across all 6 benchmarks (honestly discussing WIKI $\alpha=0.98$ interaction).
+   - Keep the explicit negative result: DynaMem is **NOT** for supervised GNN training-set filtering (`39.29 → 24.34`).
+3. **Same-run CIs only**: Point estimates, query-level 95% CIs, and day-block 95% CIs must ALWAYS come from the exact same pair of runs.
+4. **Never fabricate citations or numbers**: Only cite verified entries in `manuscript/acl-core-references.bib`.
 
 ---
 
-## 5. Next Writing Milestones (For Co-Authors & AI Assistants)
+## 5. Next Writing Milestones
 
-- [ ] Translate `manuscript/论文初稿-LSM-TKG-中文版.md` into publication-ready **ACL 2025/2026 LaTeX** (`latex/main.tex`, strictly 8 pages main body + Appendix).
-- [ ] Move full YAGO/WIKI tables, sensitivity sweeps, and extended case studies into Appendix.
-- [ ] Sync any new edits via feature branches / PRs (`git pull --rebase` before pushing).
+- [ ] Translate `manuscript/论文2.5-审稿免疫版-中文.md` into **KDD 2027 / SIGIR 2027 ACM `sigconf` English LaTeX** (`latex/main.tex`, 9-page main body + appendix).
+- [ ] Align figure filenames with final LaTeX numbering (`fig1`–`fig4` main + `figA1` appendix) and polish anonymous reproducibility repo.

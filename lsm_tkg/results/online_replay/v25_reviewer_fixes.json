@@ -1,0 +1,111 @@
+{
+  "simple_1slot_routed": {
+    "YAGO": {
+      "cold_key": "decay",
+      "alpha": 0.98,
+      "budget": 3621,
+      "hwm_ratio": 1.0,
+      "all_mrr": 0.8926,
+      "tail_mrr": 0.73,
+      "head_mrr": 0.9201,
+      "end_subj_cov_pct": 33.25
+    },
+    "WIKI": {
+      "cold_key": "decay",
+      "alpha": 0.98,
+      "budget": 6068,
+      "hwm_ratio": 1.0,
+      "all_mrr": 0.8098,
+      "tail_mrr": 0.5692,
+      "head_mrr": 0.8623,
+      "end_subj_cov_pct": 46.64
+    },
+    "ICEWS14": {
+      "cold_key": "count",
+      "alpha": 0.35,
+      "budget": 3875,
+      "hwm_ratio": 1.0,
+      "all_mrr": 0.3989,
+      "tail_mrr": 0.2968,
+      "head_mrr": 0.4152,
+      "end_subj_cov_pct": 43.21
+    },
+    "ICEWS18": {
+      "cold_key": "count",
+      "alpha": 0.35,
+      "budget": 20950,
+      "hwm_ratio": 1.0,
+      "all_mrr": 0.2743,
+      "tail_mrr": 0.1917,
+      "head_mrr": 0.2827,
+      "end_subj_cov_pct": 72.12
+    },
+    "GDELT": {
+      "cold_key": "decay",
+      "alpha": 0.35,
+      "budget": 98658,
+      "hwm_ratio": 1.05,
+      "all_mrr": 0.2284,
+      "tail_mrr": 0.3031,
+      "head_mrr": 0.2279,
+      "end_subj_cov_pct": 100.0
+    },
+    "ICEWS05-15": {
+      "cold_key": "count",
+      "alpha": 0.35,
+      "budget": 19609,
+      "hwm_ratio": 1.0,
+      "all_mrr": 0.4744,
+      "tail_mrr": 0.3746,
+      "head_mrr": 0.4825,
+      "end_subj_cov_pct": 100.0
+    }
+  },
+  "day_block_bootstrap": {
+    "WIKI": {
+      "diff": 0.1538,
+      "day_block_ci_lo": 0.1462,
+      "day_block_ci_hi": 0.1657,
+      "n_days": 10,
+      "query_ci_lo": 0.151,
+      "query_ci_hi": 0.1567,
+      "pair": "decay_minus_count"
+    },
+    "ICEWS14": {
+      "diff": 0.0091,
+      "day_block_ci_lo": 0.0063,
+      "day_block_ci_hi": 0.012,
+      "n_days": 51,
+      "query_ci_lo": 0.007,
+      "query_ci_hi": 0.011,
+      "pair": "count_minus_t_last"
+    },
+    "ICEWS18": {
+      "diff": 0.0116,
+      "day_block_ci_lo": 0.0106,
+      "day_block_ci_hi": 0.0127,
+      "n_days": 34,
+      "query_ci_lo": 0.0106,
+      "query_ci_hi": 0.0127,
+      "pair": "count_minus_t_last"
+    },
+    "YAGO": {
+      "diff": 0.1716,
+      "day_block_ci_lo": 0.1666,
+      "day_block_ci_hi": 0.1773,
+      "n_days": 6,
+      "query_ci_lo": 0.1662,
+      "query_ci_hi": 0.1763,
+      "pair": "decay_minus_count"
+    },
+    "ICEWS05-15": {
+      "diff": 0.0056,
+      "day_block_ci_lo": 0.0047,
+      "day_block_ci_hi": 0.0065,
+      "n_days": 563,
+      "query_ci_lo": 0.0048,
+      "query_ci_hi": 0.0065,
+      "pair": "count_minus_t_last"
+    }
+  }
+}
